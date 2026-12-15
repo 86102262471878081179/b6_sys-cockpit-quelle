@@ -22,7 +22,7 @@ import time
 import urllib.error
 import urllib.request
 
-GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 SECRET_NAME = "GOOGLE_API_KEY"
 TIMEOUT_SECONDS = 60
