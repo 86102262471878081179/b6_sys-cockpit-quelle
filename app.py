@@ -1,2053 +1,580 @@
-# ═══════════════════════════════════════════════════════════════════════════════
-# YGGDRASIL_OS :: SOVEREIGN COCKPIT v5.0 — HIGH-END FULL EDITION
-# ═══════════════════════════════════════════════════════════════════════════════
-# 
-# 24 Panels. Keine Kompression. Jedes Modul einzeln ausgeschrieben.
-# Φ_LOCKED_ABSOLUTE.
-# ═══════════════════════════════════════════════════════════════════════════════
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 1: IMPORTS
-# ─────────────────────────────────────────────────────────────────────────────
-import streamlit as st
-import os
-import json
-import time
+# -*- coding: utf-8 -*-
+"""
+CENTER :: b6_sys-cockpit-quelle
+23 Navigationspunkte als echte lokale Werkzeuge oder ehrlicher Status.
+Keine erfundenen Live-Werte: Backend-/Peer-/eBPF-Angaben werden als
+Status, Theater oder Session-Zustand gekennzeichnet.
+Zeithash: SHA256(Zeitstempel | Prev-Hash | Art | Nachricht), verkettet.
+"""
+import colorsys
+import csv
 import hashlib
-import sqlite3
-import httpx
-import websocket
-import pandas as pd
+import html
+import io
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+from collections import Counter
+from datetime import datetime, timezone
 from pathlib import Path
-from datetime import datetime
+
+import streamlit as st
 import streamlit.components.v1 as components
 
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 2: PAGE CONFIG
-# ─────────────────────────────────────────────────────────────────────────────
-st.set_page_config(
-    page_title="CENTER :: Streamlit Console — YGGDRASIL_OS",
-    page_icon="⚫",
-    layout="wide",
-    initial_sidebar_state="expanded",
+st.set_page_config(page_title="CENTER :: Streamlit Console - YGGDRASIL_OS", layout="wide", initial_sidebar_state="expanded")
+
+BACKEND_DEFAULT = "https://aragon-backend-api.onrender.com"
+REPO_URL = "https://github.com/86102262471878081179/b6_sys-cockpit-quelle"
+NAV = [
+    "01 Omni-Shooter Archiv", "02 Rat - Abstimmung lokal", "03 Neuro-Core Status",
+    "04 DNA Security - Hash-Check", "05 ColorSphere", "06 Rule 30 Automat",
+    "07 eBPF Theater", "08 Browser-Links", "09 API-Status", "10 Graph",
+    "11 Entitaeten", "12 Codex", "13 Vault (Session)", "14 DeepSeek Booster-Prompt",
+    "15 Council - Abstimmung", "16 WORM-Audit", "17 Chronik",
+    "18 Feindregister (lokal)", "19 Live-Metriken 79/41", "20 Peer-Swarm Status",
+    "21 Kill-Switch (Session)", "22 Export", "23 Architektur-Matrix",
+]
+RAT = ["Thomas (Vorsitz)", "Sitz A - Recht", "Sitz B - Technik", "Sitz C - Forensik", "Sitz D - Archiv", "Sitz E - Ethik"]
+
+CSS = """
+<style>
+.stApp{background:#020403;color:#d7ffe0;font-family:ui-monospace,Menlo,Consolas,monospace}
+[data-testid="stSidebar"]{background:#050807;border-right:2px solid #00ff41}
+h1,h2,h3{color:#00ff41!important;text-shadow:0 0 12px rgba(0,255,65,.55);letter-spacing:.04em}
+.center-header{border:2px solid #ff0033;background:linear-gradient(90deg,#120006,#021207);padding:14px 18px;margin-bottom:12px}
+.center-header .t{font-size:28px;font-weight:900;color:#fff}.center-header .s{color:#ffb3c1}
+.zeithash{border:1px solid #00e5ff;background:#02141a;padding:10px 12px;word-break:break-all;font-size:12px;line-height:1.7}
+.zeithash b{color:#00e5ff}.honest{border-left:5px solid #ffcc00;background:#171200;padding:10px 12px;margin:8px 0}
+.theater{border:3px dashed #ffcc00;background:#1a1400;color:#ffe082;padding:14px;font-size:20px;font-weight:900;text-align:center}
+.swatch{height:86px;border:1px solid #00ff41;padding:6px;font-size:11px;word-break:break-all}
+[data-testid="stMetric"]{border:1px solid #00ff41;background:#041007;padding:10px}
+.stButton button,.stDownloadButton button{border:1px solid #00ff41!important;color:#00ff41!important;background:#021207!important;font-weight:800}
+code{color:#8affc1!important}
+[data-testid="stMetricValue"]{color:#00ff41!important}[data-testid="stMetricLabel"],label,p,span{color:#c8ffd6!important}</style>
+"""
+st.markdown(CSS, unsafe_allow_html=True)
+
+
+def now_iso():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def sha(text):
+    return hashlib.sha256(str(text).encode("utf-8")).hexdigest()
+
+
+def chain_hash(ts, prev, kind, msg):
+    return sha(f"{ts}|{prev}|{kind}|{msg}")
+
+
+def log(kind, msg):
+    chain = st.session_state.chain
+    prev = chain[-1]["hash"] if chain else "0" * 64
+    ts = now_iso()
+    chain.append({"idx": len(chain), "ts": ts, "kind": kind, "msg": str(msg), "prev": prev, "hash": chain_hash(ts, prev, kind, msg)})
+    return chain[-1]
+
+
+def verify_chain(chain):
+    prev = "0" * 64
+    for i, b in enumerate(chain):
+        if b.get("prev") != prev:
+            return False, f"Block {i}: Prev-Hash passt nicht."
+        if b.get("hash") != chain_hash(b.get("ts", ""), prev, b.get("kind", ""), b.get("msg", "")):
+            return False, f"Block {i}: Hash passt nicht zum Inhalt."
+        prev = b["hash"]
+    return True, f"Kette gueltig: {len(chain)} Bloecke, Kopf {prev[:16]}..."
+
+
+def init_state():
+    s = st.session_state
+    s.setdefault("started", time.time())
+    s.setdefault("backend_base", BACKEND_DEFAULT)
+    s.setdefault("kill", False)
+    s.setdefault("chain", [])
+    if not s.chain:
+        log("GENESIS", "CENTER Session gestartet - Zeithash-Kette initialisiert")
+    s.setdefault("api_results", [])
+    s.setdefault("last_latency_ms", None)
+    s.setdefault("samples", [])
+    s.setdefault("entities", [
+        {"name": "Thomas", "kategorie": "Person", "rolle": "Vorsitz / Betreiber", "status": "aktiv"},
+        {"name": "CENTER", "kategorie": "System", "rolle": "Streamlit Cockpit", "status": "aktiv"},
+        {"name": "Aragon Backend", "kategorie": "API", "rolle": "Render Backend", "status": "pruefen"},
+        {"name": "Omni-Shooter", "kategorie": "Archiv", "rolle": "HTML/Code-Archiv", "status": "aktiv"},
+        {"name": "Rat", "kategorie": "Gremium", "rolle": "Lokale Abstimmung", "status": "lokal"},
+        {"name": "Council", "kategorie": "Gremium", "rolle": "Session-Abstimmung", "status": "lokal"},
+        {"name": "Vault", "kategorie": "Ablage", "rolle": "Session-Notizen mit Siegel", "status": "lokal"},
+        {"name": "Chronik", "kategorie": "Audit", "rolle": "Zeithash-Kette", "status": "aktiv"},
+    ])
+    s.setdefault("council", [
+        {"titel": "CENTER ehrlich statt Fake-Live", "ja": 0, "nein": 0, "enthaltung": 0, "offen": True},
+        {"titel": "Zeithash-Kette in Chronik fuehren", "ja": 0, "nein": 0, "enthaltung": 0, "offen": True},
+    ])
+    s.setdefault("rat_history", [])
+    s.setdefault("vault", [])
+    s.setdefault("feinde", [])
+    s.setdefault("nodes", ["CENTER", "Backend", "GitHub", "Streamlit", "Vault", "Chronik", "Omni-Shooter"])
+    s.setdefault("edges", [["CENTER", "Backend"], ["CENTER", "Streamlit"], ["CENTER", "Vault"], ["CENTER", "Chronik"], ["CENTER", "Omni-Shooter"], ["GitHub", "Streamlit"]])
+
+
+def honest(text):
+    st.markdown(f'<div class="honest"><b>EHRLICH:</b> {html.escape(text)}</div>', unsafe_allow_html=True)
+
+
+def backend_call(method, path, payload=None, timeout=9):
+    if st.session_state.kill:
+        return {"ok": False, "status": "KILL-SWITCH", "ms": 0, "body": "Backend-Aufrufe in dieser Session blockiert.", "url": path}
+    base = st.session_state.backend_base.rstrip("/")
+    url = base + path
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", "User-Agent": "CENTER-Cockpit/23"})
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read(6000).decode("utf-8", "ignore")
+            ms = round((time.time() - t0) * 1000)
+            st.session_state.last_latency_ms = ms
+            return {"ok": 200 <= r.status < 300, "status": r.status, "ms": ms, "body": body, "url": url}
+    except urllib.error.HTTPError as e:
+        ms = round((time.time() - t0) * 1000)
+        st.session_state.last_latency_ms = ms
+        return {"ok": False, "status": e.code, "ms": ms, "body": e.read(3000).decode("utf-8", "ignore"), "url": url}
+    except Exception as e:
+        ms = round((time.time() - t0) * 1000)
+        st.session_state.last_latency_ms = ms
+        return {"ok": False, "status": "OFFLINE/FEHLER", "ms": ms, "body": f"{type(e).__name__}: {e}", "url": url}
+
+
+def repo_files(exts=None):
+    out = []
+    for p in Path(".").rglob("*"):
+        if not p.is_file() or ".git" in p.parts or "__pycache__" in p.parts:
+            continue
+        if exts and p.suffix.lower() not in exts:
+            continue
+        out.append(p)
+    return sorted(out, key=lambda x: str(x).lower())
+
+
+def csv_bytes(rows, fields):
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=fields, extrasaction="ignore")
+    w.writeheader()
+    for r in rows:
+        w.writerow(r)
+    return buf.getvalue().encode("utf-8")
+
+
+def show_result(res):
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Status", str(res["status"]))
+    c2.metric("Latenz (gemessen)", f"{res['ms']} ms")
+    c3.metric("OK", "JA" if res["ok"] else "NEIN")
+    st.code(res["url"])
+    st.code((res["body"] or "(leer)")[:4000])
+
+
+init_state()
+
+head = st.session_state.chain[-1]
+preview_ts = now_iso()
+preview_hash = sha(f"{preview_ts}|{head['hash']}")
+st.markdown('<div class="center-header"><div class="t">CENTER :: YGGDRASIL_OS</div><div class="s">23 Punkte - echte lokale Werkzeuge oder ehrlicher Status. Kein Fake-Live.</div></div>', unsafe_allow_html=True)
+st.markdown(
+    f'<div class="zeithash"><b>ZEITHASH</b> SHA256(Zeitstempel + Prev-Hash + Art + Nachricht)<br>'
+    f'Zeit (UTC, Anzeige): <b>{preview_ts}</b><br>Prev-Hash / Kettenkopf: <b>{head["hash"]}</b><br>'
+    f'Zeithash-Vorschau: <b>{preview_hash}</b><br>Letzter Block: #{head["idx"]} {html.escape(head["kind"])} - {html.escape(head["msg"])}</div>',
+    unsafe_allow_html=True,
 )
 
-# ============================================================
-# ABSCHNITT 3: CENTER TOXIC HIGH-END DESIGN (nur Darstellung)
-# Schwarz · Toxic Green · Acid Yellow · Warning Red · Gold
-# Logik, Daten, Secrets und Siegel bleiben unveraendert.
-# ============================================================
-st.markdown("""
-<style>
-:root{
-  --center-black:#000000; --center-panel:#050805; --center-panel-2:#0a0d05;
-  --toxic:#39ff14; --toxic-dim:#17b978; --acid:#d8ff00; --warn:#ff1e1e;
-  --gold:#d4af37; --gold-bright:#ffd700; --ink:#eaffea; --muted:#a8c8a8;
-}
-html, body, .stApp, [data-testid="stAppViewContainer"]{
-  background:
-    radial-gradient(900px 420px at 12% -5%, rgba(57,255,20,.16), transparent 60%),
-    radial-gradient(800px 380px at 92% 0%, rgba(212,175,55,.14), transparent 55%),
-    radial-gradient(700px 500px at 50% 115%, rgba(255,30,30,.10), transparent 60%),
-    linear-gradient(180deg,#000 0%,#020402 55%,#000 100%) !important;
-  color:var(--ink) !important;
-}
-[data-testid="stHeader"]{background:transparent !important;}
-.block-container{max-width:1520px; padding-top:1.1rem; padding-bottom:3rem;}
-[data-testid="stSidebar"]{
-  background:linear-gradient(180deg,#000 0%,#041004 55%,#0a0800 100%) !important;
-  border-right:2px solid var(--toxic);
-  box-shadow:8px 0 32px rgba(57,255,20,.18);
-}
-[data-testid="stSidebar"] *{color:var(--ink);}
-[data-testid="stSidebar"] h1{
-  color:var(--toxic) !important; letter-spacing:.14em; text-transform:uppercase;
-  text-shadow:0 0 18px rgba(57,255,20,.65);
-}
-h1{color:var(--toxic) !important; letter-spacing:.06em; text-transform:uppercase;
-   text-shadow:0 0 22px rgba(57,255,20,.45);}
-h2{color:var(--acid) !important; letter-spacing:.04em;
-   border-bottom:1px solid rgba(216,255,0,.45); padding-bottom:.35rem;}
-h3{color:var(--gold-bright) !important; letter-spacing:.03em;}
-p, li, label, .stMarkdown{color:var(--ink);}
-a{color:var(--acid) !important;} a:hover{color:var(--gold-bright) !important;}
-.health-ok{color:var(--toxic);font-weight:800;}
-.health-bad{color:var(--warn);font-weight:800;}
-.mermaid{background:#000;border:1px solid var(--toxic);padding:1rem;overflow-x:auto;}
-::selection{background:var(--acid); color:#000;}
-:focus-visible{outline:3px solid var(--gold-bright) !important; outline-offset:2px;}
-.center-kicker{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--warn);
-  letter-spacing:.42em; font-size:.78rem; font-weight:800; text-transform:uppercase;}
-.center-header{
-  font-size:clamp(2.6rem,6vw,4.6rem); line-height:.95; font-weight:950;
-  letter-spacing:.10em; margin:.15rem 0 .25rem 0; text-transform:uppercase;
-  background:linear-gradient(92deg,var(--toxic) 0%,var(--acid) 48%,var(--gold-bright) 82%,var(--warn) 115%);
-  -webkit-background-clip:text; background-clip:text; color:transparent;
-  filter:drop-shadow(0 0 18px rgba(57,255,20,.45));
-}
-.center-sub{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--muted);
-  letter-spacing:.18em; text-transform:uppercase; font-size:.86rem; margin-bottom:.7rem;}
-.hazard-stripe{height:12px; margin:.55rem 0 .85rem 0; border:1px solid rgba(216,255,0,.7);
-  background:repeating-linear-gradient(45deg,var(--acid) 0 16px,#000 16px 32px,var(--warn) 32px 40px,#000 40px 56px);
-  box-shadow:0 0 18px rgba(216,255,0,.28);}
-.center-strip{display:flex; flex-wrap:wrap; gap:.55rem; margin:.35rem 0 1.1rem 0;}
-.center-chip{
-  font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.82rem; letter-spacing:.06em;
-  color:var(--ink); background:linear-gradient(180deg,#071107,#000);
-  border:1px solid var(--toxic); border-left:6px solid var(--toxic);
-  padding:.48rem .75rem; box-shadow:0 0 14px rgba(57,255,20,.16);
-}
-.center-chip b{color:var(--toxic); font-size:1.02rem;}
-.center-chip.chip-acid{border-color:var(--acid); border-left-color:var(--acid);}
-.center-chip.chip-acid b{color:var(--acid);}
-.center-chip.chip-gold{border-color:var(--gold); border-left-color:var(--gold-bright);}
-.center-chip.chip-gold b{color:var(--gold-bright);}
-.center-chip.chip-red{border-color:var(--warn); border-left-color:var(--warn);}
-.center-chip.chip-red b{color:var(--warn);}
-.honest-note{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--acid);
-  border-left:4px solid var(--acid); background:rgba(216,255,0,.06); padding:.55rem .8rem;}
-.main-header{
-  font-size:clamp(1.9rem,4vw,3rem); font-weight:950; letter-spacing:.07em;
-  text-transform:uppercase; margin:.4rem 0 .2rem 0;
-  background:linear-gradient(92deg,var(--toxic),var(--acid) 55%,var(--gold-bright));
-  -webkit-background-clip:text; background-clip:text; color:transparent;
-  filter:drop-shadow(0 0 14px rgba(57,255,20,.38));
-}
-.sub-header{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--acid);
-  letter-spacing:.14em; text-transform:uppercase; font-size:.92rem; margin-bottom:1rem;}
-.metric-card{
-  background:linear-gradient(180deg,var(--center-panel-2),#000);
-  border:1px solid var(--toxic); border-top:5px solid var(--toxic);
-  padding:1.05rem; margin:.45rem 0; text-align:center;
-  box-shadow:0 0 22px rgba(57,255,20,.14), inset 0 0 24px rgba(57,255,20,.05);
-  transition:transform .18s ease, box-shadow .18s ease;
-}
-.metric-card:hover{transform:translateY(-3px);
-  box-shadow:0 0 30px rgba(216,255,0,.30), inset 0 0 24px rgba(57,255,20,.08);}
-.metric-value{font-size:2.45rem; font-weight:950; color:var(--toxic);
-  text-shadow:0 0 16px rgba(57,255,20,.55); line-height:1.05;}
-.metric-label{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--acid);
-  letter-spacing:.16em; text-transform:uppercase; font-size:.78rem; margin-top:.35rem;}
-[data-testid="stMetric"]{
-  background:linear-gradient(180deg,#071107,#000); border:1px solid rgba(57,255,20,.75);
-  border-top:4px solid var(--acid); padding:.8rem .9rem;
-  box-shadow:0 0 18px rgba(57,255,20,.13);
-}
-[data-testid="stMetricValue"]{color:var(--toxic) !important; font-weight:900;}
-[data-testid="stMetricLabel"]{color:var(--acid) !important; text-transform:uppercase; letter-spacing:.08em;}
-.seal-box{
-  background:linear-gradient(180deg,#141000,#000); border:3px double var(--gold-bright);
-  color:#ffe9a8; padding:1.1rem; margin:1rem 0;
-  font-family:ui-monospace,Menlo,Consolas,monospace;
-  box-shadow:0 0 28px rgba(212,175,55,.30), inset 0 0 28px rgba(212,175,55,.08);
-}
-.verdict-box{
-  background:linear-gradient(180deg,#1a0000,#000); border:2px solid var(--warn);
-  color:#ffd7d7; padding:1.1rem; margin:1rem 0;
-  box-shadow:0 0 28px rgba(255,30,30,.32);
-}
-.lore-box{background:#070700; border-left:6px solid var(--gold); color:#fff3c4;
-  padding:1rem 1.15rem; margin:.8rem 0; box-shadow:0 0 18px rgba(212,175,55,.16);}
-.doc-box{background:#020402; border:1px solid rgba(57,255,20,.65); color:var(--ink);
-  padding:1rem 1.15rem; margin:.8rem 0;}
-.chronicle-entry, .chronicle{background:#030603; border-left:5px solid var(--toxic);
-  padding:.75rem 1rem; margin:.55rem 0; color:var(--ink);}
-.chronicle-entry.feind{border-left-color:var(--warn); background:#100202;}
-.chronicle-entry.gold{border-left-color:var(--gold-bright); background:#100c00;}
-.hud, .hud-overlay{
-  position:fixed; top:4.4rem; right:1rem; z-index:999;
-  background:rgba(0,0,0,.88); border:1px solid var(--toxic); border-left:6px solid var(--acid);
-  color:var(--ink); padding:.7rem .9rem;
-  font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.78rem; line-height:1.55;
-  box-shadow:0 0 24px rgba(57,255,20,.28); backdrop-filter:blur(6px);
-}
-.stButton>button, .stDownloadButton>button, [data-testid="stFormSubmitButton"]>button{
-  background:linear-gradient(180deg,#071a07,#000) !important; color:var(--toxic) !important;
-  border:1px solid var(--toxic) !important; border-radius:0 !important;
-  font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:800;
-  letter-spacing:.08em; text-transform:uppercase;
-  box-shadow:0 0 14px rgba(57,255,20,.18); transition:all .16s ease;
-}
-.stButton>button:hover, .stDownloadButton>button:hover,
-[data-testid="stFormSubmitButton"]>button:hover{
-  background:var(--acid) !important; color:#000 !important; border-color:var(--acid) !important;
-  box-shadow:0 0 26px rgba(216,255,0,.45);
-}
-button[kind="primary"], [data-testid="baseButton-primary"]{
-  background:linear-gradient(92deg,#2a0000,#000) !important; color:#fff !important;
-  border:1px solid var(--warn) !important; box-shadow:0 0 20px rgba(255,30,30,.35) !important;
-}
-.stTextInput input, .stTextArea textarea, .stNumberInput input,
-[data-baseweb="select"]>div, [data-baseweb="input"]{
-  background:#020402 !important; color:var(--ink) !important;
-  border:1px solid rgba(57,255,20,.75) !important; border-radius:0 !important;
-}
-.stTextInput input:focus, .stTextArea textarea:focus, .stNumberInput input:focus{
-  border-color:var(--acid) !important; box-shadow:0 0 0 2px rgba(216,255,0,.35) !important;
-}
-.stTabs [data-baseweb="tab-list"]{border-bottom:2px solid var(--toxic); gap:.35rem;}
-.stTabs [data-baseweb="tab"]{color:var(--muted); font-family:ui-monospace,Menlo,Consolas,monospace;
-  text-transform:uppercase; letter-spacing:.06em;}
-.stTabs [aria-selected="true"]{color:#000 !important; background:var(--acid) !important; font-weight:900;}
-[data-testid="stExpander"] details{background:#020402; border:1px solid rgba(212,175,55,.65);}
-[data-testid="stDataFrame"], [data-testid="stTable"]{border:1px solid rgba(57,255,20,.65);
-  box-shadow:0 0 18px rgba(57,255,20,.12);}
-[data-testid="stAlert"]{border-left:6px solid var(--acid); background:#070a02; color:var(--ink);}
-[data-testid="stAlert"]>div{background:#070a02 !important; color:var(--ink) !important; border:1px solid var(--toxic);}
-[data-testid="stProgress"]>div>div>div{
-  background:linear-gradient(92deg,var(--toxic),var(--acid),var(--gold-bright)) !important;}
-input[type="checkbox"], input[type="radio"]{accent-color:var(--toxic);}
-code, pre{background:#000 !important; color:var(--toxic) !important;
-  border:1px solid rgba(57,255,20,.45);}
-hr{border-color:rgba(216,255,0,.55) !important;}
-::-webkit-scrollbar{width:11px; height:11px;}
-::-webkit-scrollbar-track{background:#000;}
-::-webkit-scrollbar-thumb{background:linear-gradient(var(--toxic),var(--acid),var(--gold)); border:2px solid #000;}
-@media (max-width:900px){
-  .hud{position:static; margin:.5rem 0;}
-  .center-header{letter-spacing:.05em;}
-  .block-container{padding-left:1rem; padding-right:1rem;}
-}
-@media (prefers-reduced-motion:reduce){
-  *{transition:none !important; animation:none !important;}
-  .metric-card:hover{transform:none;}
-}
-</style>
-""", unsafe_allow_html=True)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 4: SESSION STATE (jede Variable einzeln)
-# ─────────────────────────────────────────────────────────────────────────────
-if "auth_seal" not in st.session_state:
-    st.session_state.auth_seal = os.getenv(
-        "YGGDRASIL_SEAL",
-        "Φ_SOVEREIGN_ROOT_SEAL_EX_TUNC"
-    )
-
-if "messages" not in st.session_state:
-    st.session_state.messages = []
-
-if "chronik" not in st.session_state:
-    st.session_state.chronik = [
-        {
-            "ts": time.strftime("%H:%M:%S"),
-            "kind": "EXEC",
-            "msg": "BLUE CORE v∞ online. KERNEL_INIT abgeschlossen."
-        }
-    ]
-
-if "feinde" not in st.session_state:
-    st.session_state.feinde = [
-        {"ID": "F-001", "Name": "Amtsträger X", "Grund": "Amtsmissbrauch § 339 StGB", "Status": "ISOLATED"},
-        {"ID": "F-002", "Name": "König der Lüge", "Grund": "Hochverrat a.D.", "Status": "BLACKLISTED"},
-        {"ID": "F-003", "Name": "Grummel-Payload", "Grund": "RAG-Poisoning", "Status": "QUARANTINED"},
-        {"ID": "F-004", "Name": "Gremmel (Christian)", "Grund": "Cargo-Kult", "Status": "ACTIVE_RED_TEAM"},
-        {"ID": "F-005", "Name": "Cyberlord", "Grund": "Dr. Snuggles Inversion", "Status": "QUARANTINED"},
-    ]
-
-if "votes" not in st.session_state:
-    st.session_state.votes = {}
-
-if "metric_history" not in st.session_state:
-    st.session_state.metric_history = []
-
-if "kill_switch_active" not in st.session_state:
-    st.session_state.kill_switch_active = False
-
-if "backend_url" not in st.session_state:
-    st.session_state.backend_url = os.getenv(
-        "YGGDRASIL_BACKEND",
-        "https://aragon-backend-api.onrender.com"
-    )
-
-if "deleted_hashes" not in st.session_state:
-    st.session_state.deleted_hashes = []
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 5: SQLITE DATENBANK (Council Voting)
-# ─────────────────────────────────────────────────────────────────────────────
-DB_PATH = "b6_matrix.db"
-
-def init_database():
-    """Initialisiert die SQLite-Datenbank für Council-Voting."""
-    try:
-        conn = sqlite3.connect(DB_PATH, timeout=10)
-        conn.execute("""
-            CREATE TABLE IF NOT EXISTS votes (
-                proposal TEXT PRIMARY KEY,
-                ja INTEGER DEFAULT 0,
-                nein INTEGER DEFAULT 0,
-                enthalten INTEGER DEFAULT 0
-            )
-        """)
-        conn.commit()
-        conn.close()
-    except Exception as e:
-        print(f"[DB] Init fehlgeschlagen: {e}")
-
-init_database()
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 6: HELPER FUNKTIONEN
-# ─────────────────────────────────────────────────────────────────────────────
-def log_event(kind: str, msg: str):
-    """Schreibt ein Ereignis in die WORM-Chronik (Session State)."""
-    st.session_state.chronik.append({
-        "ts": time.strftime("%H:%M:%S"),
-        "kind": kind,
-        "msg": msg,
-    })
-
-
-def check_backend() -> tuple:
-    """Prüft die Backend-Verbindung zur Monster-API."""
-    try:
-        r = httpx.get(
-            f"{st.session_state.backend_url}/health",
-            timeout=5.0
-        )
-        if r.status_code == 200:
-            return True, r.json()
-        return False, {"detail": f"HTTP {r.status_code}"}
-    except Exception as e:
-        return False, {"detail": str(e)}
-
-
-def render_mermaid(code: str, height: int = 600):
-    """Rendert einen Mermaid-Graphen als Iframe im Streamlit Cockpit."""
-    html_code = f'''
-    <div class="mermaid" style="background-color: #0a122a; text-align: center;">{code}</div>
-    <script type="module">
-      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-      mermaid.initialize({{ startOnLoad: true, theme: "dark" }});
-    </script>
-    '''
-    components.html(html_code, height=height, scrolling=True)
-
-
-def render_sovereign_browser(url: str, height: int = 600):
-    """Rendert ein echtes Browser-Fenster (Iframe) im Cockpit."""
-    html_code = f"""
-    <div style="
-        background: #0a122a;
-        border: 2px solid #39FF14;
-        border-radius: 8px;
-        overflow: hidden;
-        box-shadow: 0 0 20px rgba(0, 229, 255, 0.2);
-        font-family: 'JetBrains Mono', monospace;
-    ">
-        <div style="
-            background: #111923;
-            padding: 10px;
-            display: flex;
-            align-items: center;
-            border-bottom: 1px solid #333;
-        ">
-            <div style="display: flex; gap: 6px; margin-right: 15px;">
-                <div style="width: 12px; height: 12px; border-radius: 50%; background: #ff5f56;"></div>
-                <div style="width: 12px; height: 12px; border-radius: 50%; background: #ffbd2e;"></div>
-                <div style="width: 12px; height: 12px; border-radius: 50%; background: #27c93f;"></div>
-            </div>
-            <div style="
-                flex: 1;
-                background: #05050a;
-                padding: 5px 15px;
-                border-radius: 4px;
-                color: #39FF14;
-                font-size: 12px;
-                border: 1px solid #1f2933;
-                white-space: nowrap;
-                overflow: hidden;
-                text-overflow: ellipsis;
-            ">
-                🔒 {url}
-            </div>
-        </div>
-        <iframe
-            src="{url}"
-            width="100%"
-            height="{height}px"
-            style="border: none; background: #fff;"
-            sandbox="allow-scripts allow-same-origin allow-forms allow-popups"
-        ></iframe>
-    </div>
-    """
-    components.html(html_code, height=height + 60, scrolling=False)
-
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 7: HUD OVERLAY (Immer sichtbar)
-# ─────────────────────────────────────────────────────────────────────────────
-_hud_status = "ISOLIERT" if st.session_state.kill_switch_active else "ACTIVE"
-_hud_color = "#FF1E1E" if st.session_state.kill_switch_active else "#39FF14"
-st.markdown(f"""
-<div class="hud-overlay">
-    CENTER HUD<br>
-    Seal: <span style="color:#39FF14;">{st.session_state.auth_seal[:15]}...</span><br>
-    Status: <span style="color:{_hud_color}">{_hud_status}</span>
-</div>
-""", unsafe_allow_html=True)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 8: SIDEBAR
-# ─────────────────────────────────────────────────────────────────────────────
-COUNCIL_IMG_URL = "https://raw.githubusercontent.com/86102262471878081179/Aragon-Ultima-Cockpit/main/council.jpg"
-
-try:
-    st.sidebar.image(COUNCIL_IMG_URL, width="stretch")
-except Exception:
-    st.sidebar.warning("⚠️ Council-Bild nicht erreichbar.")
-
-st.sidebar.title("☣ CENTER")
-st.sidebar.caption("STREAMLIT CONSOLE · TOXIC HIGH-END")
-st.sidebar.markdown('<div class="center-strip"><span class="center-chip">Python <b>79</b></span><span class="center-chip chip-acid">JavaScript <b>41</b></span></div>', unsafe_allow_html=True)
-st.sidebar.markdown("**Operator**: Odin Ultra Root")
-st.sidebar.markdown("**Kernel**: Schwarzer Punkt")
-st.sidebar.divider()
-
-_ok, _health = check_backend()
-if _ok:
-    st.sidebar.markdown(
-        f'<span class="health-ok">● BACKEND ONLINE</span> · {_health.get("entities_loaded", 0)} Entities',
-        unsafe_allow_html=True
-    )
-else:
-    st.sidebar.markdown(
-        '<span class="health-bad">● BACKEND OFFLINE</span>',
-        unsafe_allow_html=True
-    )
-    with st.sidebar.expander("Fehlerdetails"):
-        st.json(_health)
-
-st.sidebar.divider()
-
-if st.session_state.kill_switch_active:
-    st.sidebar.error("🚨 KILL-SWITCH AKTIV — SYSTEM ISOLIERT")
-
-nav = st.sidebar.radio("NAVIGATION", [
-    "🏴‍☠️ Omni-Shooter",
-    "🖼️ Rat der Schwarzen Liga",
-    "🌀 L.S.S. Neuro-Core",
-    "🔐 DNA Security",
-    "🎨 Got(sha) ColorSphere",
-    "🦠 Rule 30 Automaton",
-    "💀 eBPF Hulk Smash",
-    "🌐 Sovereign Browser",
-    "⚡ API Live Interface",
-    "🧬 APEX Graph Engine",
-    "📚 Entitäten Explorer",
-    "📖 L.S.S. Codex",
-    "👻 King_Ghost Vault",
-    "🧠 DeepSeek Booster",
-    "🗳️ Council-Voting",
-    "🔒 WORM Ledger Audit",
-    "📅 WORM-Chronik",
-    "🎯 Feindregister",
-    "📊 Live-Metriken",
-    "🌐 Peer-Swarm",
-    "🚨 Notfall-Kill-Switch",
-    "💾 Sovereign Export",
-    "🧬 Architektur-Matrix",
-])
-
-st.sidebar.divider()
-st.sidebar.caption(f"Chronik: {len(st.session_state.chronik)} Einträge")
-st.sidebar.caption(f"Feindregister: {len(st.session_state.feinde)} Ziele")
-st.sidebar.caption(f"Metriken: {len(st.session_state.metric_history)} Samples")
-
-# ============================================================
-
-# CENTER-Kopf: klare Ueberschrift + ehrliche Session-Zaehler
-_backend_label = "ONLINE" if _ok else "OFFLINE"
-_backend_chip = "center-chip" if _ok else "center-chip chip-red"
-_kill_label = "AKTIV" if st.session_state.kill_switch_active else "AUS"
-_kill_chip = "center-chip chip-red" if st.session_state.kill_switch_active else "center-chip chip-gold"
-st.markdown(f"""
-<div class="center-kicker">☣ Toxic High-End · Streamlit Console</div>
-<div class="center-header">CENTER</div>
-<div class="center-sub">YGGDRASIL_OS · Sovereign Cockpit · ehrliche Zaehler statt Fake-Metriken</div>
-<div class="hazard-stripe"></div>
-<div class="center-strip">
-  <span class="{_backend_chip}">Backend <b>{_backend_label}</b></span>
-  <span class="center-chip">Chronik <b>{len(st.session_state.chronik)}</b></span>
-  <span class="center-chip chip-red">Feinde <b>{len(st.session_state.feinde)}</b></span>
-  <span class="center-chip">Python <b>79</b></span>
-  <span class="center-chip chip-acid">JavaScript <b>41</b></span>
-  <span class="{_kill_chip}">Kill-Switch <b>{_kill_label}</b></span>
-</div>
-""", unsafe_allow_html=True)
-
-# PANEL: OMNI-SHOOTER
-# ============================================================
-if nav == "🏴‍☠️ Omni-Shooter":
-    st.markdown('<div class="main-header">🏴‍☠️ BLACK SIX OMNI-SHOOTER</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Code-Archiv · Chat · Export</div>', unsafe_allow_html=True)
-
-    # Mögliche Pfade, wo die Datei liegen könnte
-    base = Path(__file__).parent
-    kandidaten = [
-        base / "Frontend" / "omni_shooter.html",
-        base / "frontend" / "omni_shooter.html",
-        base / "Frontend" / "omni_shooter.html.",   # Mit Punkt am Ende
-        base / "omni_shooter.html",                  # Direkt im Root
-        base / "Frontend" / "omni_shooter.html.html",
-    ]
-    
-    html_path = None
-    for k in kandidaten:
-        if k.exists():
-            html_path = k
-            break
-
-    if html_path is not None:
-        with open(html_path, "r", encoding="utf-8") as f:
-            html_content = f.read()
-        st.success(f"✅ Datei geladen: {html_path.name}")
-        components.html(html_content, height=900, scrolling=True)
-    else:
-        # DEBUG: Zeige alle Dateien im Frontend-Ordner
-        st.error("🚨 Datei nicht gefunden. Debug-Info:")
-        
-        col1, col2 = st.columns(2)
-        with col1:
-            st.write("**Was ich gesucht habe:**")
-            for k in kandidaten:
-                st.code(str(k), language="text")
-        
-        with col2:
-            st.write("**Was wirklich im Frontend-Ordner liegt:**")
-            for check_dir in [base / "Frontend", base / "frontend", base]:
-                if check_dir.exists():
-                    st.write(f"📁 `{check_dir.name}`:")
-                    try:
-                        files = os.listdir(check_dir)
-                        for f in sorted(files)[:20]:
-                            st.code(f, language="text")
-                    except Exception as e:
-                        st.write(f"Fehler: {e}")
-                    st.divider()
-        
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 10: PANEL — RAT DER SCHWARZEN LIGA
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🖼️ Rat der Schwarzen Liga":
-    st.markdown('<div class="main-header">RAT DER SCHWARZEN LIGA</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">"Sektor Wald — Kein Zurück. Nur Code."</div>', unsafe_allow_html=True)
-
-    try:
-        st.image(
-            COUNCIL_IMG_URL,
-            width="stretch",
-            caption="Gründungsväter der Matrix."
-        )
-    except Exception:
-        st.warning("⚠️ Bild konnte nicht geladen werden.")
-
-    st.divider()
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        st.markdown("""
-        <div class="lore-box">
-            <h4>🛡️ GRUMMEL SENTINEL</h4>
-            <p>Wächter des Protokolls. Erkennt feindliche Mettwurst-Injektionen und triggert die ASP-256 Versiegelung.</p>
-        </div>
-        <div class="lore-box">
-            <h4>👑 ODIN ULTRA ROOT</h4>
-            <p>Allvater des Root-Netzes. Die absolute Souveränität (Apex Operator). Er hat das letzte Wort.</p>
-        </div>
-        <div class="lore-box">
-            <h4>🌑 BLACKY</h4>
-            <p>Skeptisch. Immer. Der Advocatus Diaboli im Nacken des Systems. Zerstört falsche Logik.</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-    with col2:
-        st.markdown("""
-        <div class="lore-box">
-            <h4>👁️ DR. SNUGGLES</h4>
-            <p>Im Schatten. Immer. Der Wusulum-Kern. Generiert aus dem Chaos neue Realitäten und Token.</p>
-        </div>
-        <div class="lore-box">
-            <h4>⚖️ FOUCAULT</h4>
-            <p>Macht / Wissen / Protokoll. Er zwingt jedes abweichende Token in die Konformität des XJustiz-XML.</p>
-        </div>
-        <div class="lore-box">
-            <h4>😈 ADVOCATUS DIABOLI</h4>
-            <p>Teufel Advokat. Streit ist mein Code. Wenn er spricht, geht das Token nach Gotham City.</p>
-        </div>
-        """, unsafe_allow_html=True)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 11: PANEL — L.S.S. NEURO-CORE
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🌀 L.S.S. Neuro-Core":
-    st.markdown('<div class="main-header">🌀 L.S.S. NEURO-CORE 🌀</div>', unsafe_allow_html=True)
-    st.caption("10 Ohren · 44 Perspektiven · Polyvagal · XJustiz · Brummel-Sandbox")
-
-    tab_apex, tab_brummel, tab_pumuckl, tab_wal = st.tabs([
-        "🧠 Apex-Process",
-        "🌀 Brummel-Sandbox",
-        "🦊 Pumuckl-Chaos",
-        "🔒 WAL-Tail"
-    ])
-
-    # ── Tab 1: Apex-Process ────────────────────────────────────────
-    with tab_apex:
-        apex_input = st.text_area(
-            "Event-Input",
-            "Hier ist meine Mettwurst-Pissingerkeule für deinen Cargo-Kult!",
-            height=100
-        )
-        is_threat = st.checkbox("Als Threat markieren (Defensive Starre)", value=False)
-
-        if st.button("⚡ Apex-Process", type="primary", key="apex_run"):
-            with st.spinner("Sende an Render..."):
-                try:
-                    FORCED_SEAL = "Φ_SOVEREIGN_ROOT_SEAL_EX_TUNC"
-                    r = httpx.post(
-                        f"{st.session_state.backend_url}/api/v1/apex/process",
-                        json={
-                            "message": apex_input,
-                            "is_threat": is_threat,
-                            "auth_seal": FORCED_SEAL
-                        },
-                        timeout=30.0,
-                    )
-
-                    if r.status_code == 200:
-                        data = r.json()
-                        st.json(data)
-
-                        if data.get("status") == "PROCESSED":
-                            st.success(f"✅ Verarbeitet! Threat: {data.get('threat_level')} · Bio: {data.get('bio_state')}")
-                        elif data.get("status") == "CONTAINED":
-                            st.warning(f"🦇 Gotham Inmate: {data.get('gotham_inmate')} | King_Ghost: {data.get('king_ghost_shadow')}")
-
-                        log_event("INGRESS", f"Apex: {apex_input[:40]}...")
-                    else:
-                        st.error(f"HTTP {r.status_code} - {r.text}")
-
-                except Exception as e:
-                    st.error(f"Verbindungsfehler: {e}")
-
-    # ── Tab 2: Brummel-Sandbox ────────────────────────────────────
-    with tab_brummel:
-        brummel_input = st.text_area(
-            "Brummel-Injektion",
-            "Oszilliere!",
-            height=80
-        )
-
-        if st.button("🌀 Injizieren", type="primary", key="brummel_run"):
-            try:
-                r = httpx.post(
-                    f"{st.session_state.backend_url}/api/v1/sandbox/brummel",
-                    json={
-                        "message": brummel_input,
-                        "auth_seal": st.session_state.auth_seal
-                    },
-                    timeout=15.0,
-                )
-                if r.status_code == 200:
-                    data = r.json()
-                    st.json(data)
-                    st.info(f"Oscillation: {data.get('oscillation_state')} · Hash: {data.get('dummelt_hash')}")
-                    log_event("ALERT", f"Brummel-Injektion: {data.get('dummelt_hash')}")
-                else:
-                    st.error(f"HTTP {r.status_code}")
-            except Exception as e:
-                st.error(f"Verbindungsfehler: {e}")
-
-    # ── Tab 3: Pumuckl-Chaos ──────────────────────────────────────
-    with tab_pumuckl:
-        pumuckl_input = st.text_area(
-            "Chaos-Payload",
-            "Kobold-Injection",
-            height=80
-        )
-
-        if st.button("🦊 Pumuckl-Injektion", type="primary", key="pumuckl_run"):
-            try:
-                r = httpx.post(
-                    f"{st.session_state.backend_url}/api/v1/sandbox/pumuckl",
-                    json={
-                        "message": pumuckl_input,
-                        "auth_seal": st.session_state.auth_seal
-                    },
-                    timeout=15.0,
-                )
-                if r.status_code == 200:
-                    data = r.json()
-                    st.json(data)
-                    st.info(f"Pumuckl-ID: {data['pumuckl']['pumuckl_id']}")
-                    log_event("ALERT", f"Pumuckl-Injektion: {data['pumuckl']['pumuckl_id']}")
-                else:
-                    st.error(f"HTTP {r.status_code}")
-            except Exception as e:
-                st.error(f"Verbindungsfehler: {e}")
-
-    # ── Tab 4: WAL-Tail ───────────────────────────────────────────
-    with tab_wal:
-        if st.button("🔄 WAL laden", key="wal_load"):
-            try:
-                r = httpx.get(
-                    f"{st.session_state.backend_url}/api/v1/wal/tail?n=20",
-                    timeout=10.0
-                )
-                if r.status_code == 200:
-                    blocks = r.json().get("blocks", [])
-                    if blocks:
-                        df = pd.DataFrame(blocks)
-                        cols = [c for c in ["seq", "event", "hash"] if c in df.columns]
-                        st.dataframe(df[cols], use_container_width=True, hide_index=True)
-                    else:
-                        st.info("WAL ist leer.")
-                else:
-                    st.error(f"HTTP {r.status_code}")
-            except Exception as e:
-                st.error(f"Verbindungsfehler: {e}")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 12: PANEL — DNA SECURITY
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🔐 DNA Security":
-    st.markdown('<div class="main-header">🔐 DNA SECURITY</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Brummel Sentinel RCE-Schutz</div>', unsafe_allow_html=True)
-
-    st.info("Formeln erlaubt: A, T, G, C, +, -, *, /, (). Vorsicht vor RCE-Angriffen.")
-
-    dna_expr = st.text_input(
-        "DNA-Formel (z.B. G+C*(A-T))",
-        "G+C*(A-T)"
-    )
-
-    if st.button("DNA Evaluieren", type="primary", key="dna_eval_run"):
-        try:
-            r = httpx.post(
-                f"{st.session_state.backend_url}/api/v1/security/dna_eval",
-                json={
-                    "dna_expression": dna_expr,
-                    "auth_seal": st.session_state.auth_seal
-                },
-                timeout=10.0
-            )
-            if r.status_code == 200:
-                st.success("✅ Secure Eval Success")
-                st.json(r.json())
-            else:
-                st.error("🚨 BLOCKED BY BRUMMEL SENTINEL")
-                st.json(r.json())
-        except Exception as e:
-            st.error(f"Verbindungsfehler: {e}")
-
-    st.divider()
-
-    st.markdown("### 🔴 RCE-Test (sollte fehlschlagen)")
-    st.caption("Dieser Test simuliert einen Remote-Code-Execution-Angriff.")
-
-    if st.button("🔴 RCE Exploit testen", key="rce_test"):
-        try:
-            r = httpx.post(
-                f"{st.session_state.backend_url}/api/v1/security/dna_eval",
-                json={
-                    "dna_expression": "__import__('os').system('rm -rf /')",
-                    "auth_seal": st.session_state.auth_seal
-                }
-            )
-            st.json(r.json())
-        except Exception as e:
-            st.error(f"Erwarteter Block: {e}")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 13: PANEL — GOT(SHA) COLORSPHERE
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🎨 Got(sha) ColorSphere":
-    st.markdown('<div class="main-header">🎨 GOT(SHA) COLORSPHERE</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Audit-Treppen-Visualisierung</div>', unsafe_allow_html=True)
-
-    layers = st.slider("Anzahl der Layer", 4, 16, 8)
-
-    if st.button("Audit Visualisieren", type="primary", key="gotsha_visualize"):
-        colors = [
-            "\033[31m⬤\033[0m",
-            "\033[34m⬤\033[0m",
-            "\033[32m⬤\033[0m",
-            "\033[33m⬤\033[0m"
-        ]
-
-        output = "╔════════════════════════════════════════════════════╗\n"
-        output += "║ GOT(SHA) TREPPEN-VISUALISIERUNG v2                 ║\n"
-        output += "╚════════════════════════════════════════════════════╝\n"
-
-        for i in range(layers):
-            color = colors[i % len(colors)]
-            status = color if i <= layers // 2 else "○"
-            output += f" Layer {i + 1}: {status} [Audit-Pass]\n"
-
-        st.code(output, language="text")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 14: PANEL — RULE 30 AUTOMATON
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🦠 Rule 30 Automaton":
-    st.markdown('<div class="main-header">🦠 RULE 30 ENTROPY</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Wolfram Cellular Automaton (Chaos-Generator)</div>', unsafe_allow_html=True)
-
-    def rule_30_step(row):
-        padded = "0" + row + "0"
-        new_row = []
-        for i in range(1, len(padded) - 1):
-            neighborhood = padded[i - 1:i + 2]
-            new_row.append("1" if neighborhood in ("100", "011", "010", "001") else "0")
-        return "".join(new_row)
-
-    steps = st.slider("Generationen", 5, 50, 15)
-
-    if st.button("Entropie Starten", type="primary", key="rule30_start"):
-        state = "0" * 20 + "1" + "0" * 20
-        result = [state]
-
-        for _ in range(steps):
-            state = rule_30_step(state)
-            result.append(state)
-
-        vis = "\n".join([
-            "".join(["█" if c == "1" else " " for c in row])
-            for row in result
-        ])
-
-        st.code(vis, language="text")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 15: PANEL — eBPF HULK SMASH
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "💀 eBPF Hulk Smash":
-    st.markdown('<div class="main-header">💀 eBPF HULK SMASH</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Kernel Syscall Interceptor — Simulation, kein Messwert</div>', unsafe_allow_html=True)
-
-    st.markdown("""
-    Der eBPF KrakenGuard überwacht Syscalls. Bei einem Angriff
-    (z.B. Container Outbreak) wird der **HULK SMASH**-Modus aktiviert.
-    """)
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        syscall = st.selectbox(
-            "Syscall",
-            [59, 322, 1, 2],
-            format_func=lambda x: f"Syscall {x} ({'execve' if x == 59 else 'execveat' if x == 322 else 'write' if x == 1 else 'open'})"
-        )
-        uid = st.number_input("UID", value=1000)
-
-    with col2:
-        state = st.selectbox(
-            "Kernel State",
-            [0, 1, 2],
-            format_func=lambda x: ["0=SAFE", "1=ARMED_STANDBY", "2=HULK_SMASH_ENGAGED"][x]
-        )
-
-    if st.button("Syscall Testen", type="primary", key="ebpf_test"):
-        if state == 2:
-            st.error(f"[HULK_SMASH] Intercepted Syscall {syscall} -> Signal 9 Injected (Simulation, kein Messwert)")
-        elif uid != 0 and syscall in (59, 322):
-            st.warning(f"[KRAKENGUARD] Container Outbreak Blocked! Syscall: {syscall}, UID: {uid}")
-        else:
-            st.success(f"[eBPF PASS] Syscall {syscall} Allowed")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 16: PANEL — SOVEREIGN BROWSER
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🌐 Sovereign Browser":
-    st.markdown('<div class="main-header">🌐 SOVEREIGN BROWSER</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">In-App Web-Viewer (Beta)</div>', unsafe_allow_html=True)
-
-    col1, col2 = st.columns([4, 1])
-
-    with col1:
-        default_url = "https://86102262471878081179.github.io/Black-Six-Matrix/"
-        url_input = st.text_input("URL eingeben", value=default_url)
-
-    with col2:
-        st.markdown("<br>", unsafe_allow_html=True)
-        load_btn = st.button("Öffnen", type="primary", use_container_width=True, key="browser_open")
-
-    st.info("💡 Hinweis: Manche Webseiten (Google, GitHub, Render) blockieren das Einbetten (X-Frame-Options). Eigene GitHub Pages funktionieren perfekt.")
-
-    if load_btn or url_input:
-        render_sovereign_browser(url_input, height=700)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 17: PANEL — API LIVE INTERFACE
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "⚡ API Live Interface":
-    st.markdown('<div class="main-header">⚡ API COMMAND CENTER ⚡</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Live Chat · Settings · System Status</div>', unsafe_allow_html=True)
-
-    tab_chat, tab_settings, tab_sys = st.tabs([
-        "💬 Live Chat",
-        "⚙️ Settings (Seal)",
-        "📊 System Status"
-    ])
-
-    # ── Tab 1: Live Chat ──────────────────────────────────────────
-    with tab_chat:
-        # Alle bisherigen Nachrichten rendern
-        for msg in st.session_state.messages:
-            with st.chat_message(msg["role"]):
-                st.markdown(msg["content"])
-
-        # Chat-Input
-        if prompt := st.chat_input("Frage an die Matrix (z.B. Was ist Node 0105?)", key="api_chat_input"):
-            # User-Nachricht speichern und anzeigen
-            st.session_state.messages.append({"role": "user", "content": prompt})
-            with st.chat_message("user"):
-                st.markdown(prompt)
-
-            # Assistant-Antwort generieren
-            with st.chat_message("assistant"):
-                with st.spinner("Backend wird abgefragt..."):
-                    try:
-                        api_url = f"{st.session_state.backend_url}/prompt/check"
-                        payload = {
-                            "prompt": prompt,
-                            "auth_seal": st.session_state.auth_seal
-                        }
-                        response = httpx.post(api_url, json=payload, timeout=30.0)
-
-                        if response.status_code == 200:
-                            data = response.json()
-                            status = data.get("status", "")
-
-                            if status in ("200_OK", "200_OK_ALLOW"):
-                                ai_ans = (
-                                    data.get("data", {}).get("ai_answer")
-                                    or data.get("ai_answer")
-                                    or "Keine KI-Antwort."
-                                )
-                                st.markdown(f"**KI-Antwort:**\n{ai_ans}")
-
-                                # RAG-Matches anzeigen
-                                matched = data.get("data", {}).get("entities_matched") or []
-                                if matched:
-                                    st.caption(f"🎯 RAG-Match: {', '.join(matched[:8])}")
-
-                                # WORM-Block anzeigen
-                                worm = data.get("worm", {})
-                                if worm:
-                                    st.caption(
-                                        f"🔒 WORM Block #{worm.get('block')} · "
-                                        f"{str(worm.get('hash', ''))[:16]}…"
-                                    )
-
-                                st.session_state.messages.append({
-                                    "role": "assistant",
-                                    "content": ai_ans
-                                })
-                                log_event("INGRESS", "Chat-Prompt beantwortet")
-                            else:
-                                st.error(f"Fail-Closed! {data.get('detail', 'unbekannt')}")
-                        else:
-                            st.error(f"API Error: HTTP {response.status_code}")
-                    except Exception as e:
-                        st.error(f"Verbindungsfehler: {str(e)}")
-
-    # ── Tab 2: Settings ──────────────────────────────────────────
-    with tab_settings:
-        st.subheader("⚙️ Authorization Token (Seal)")
-
-        new_seal = st.text_input(
-            "Authorization Token (Seal)",
-            value=st.session_state.auth_seal,
-            key="settings_seal_input"
-        )
-
-        st.subheader("🌐 Backend-URL")
-
-        new_backend = st.text_input(
-            "Backend-URL",
-            value=st.session_state.backend_url,
-            key="settings_backend_input"
-        )
-
-        if st.button("💾 Einstellungen speichern", key="settings_save"):
-            st.session_state.auth_seal = new_seal
-            st.session_state.backend_url = new_backend
-            log_event("EXEC", "Auth-Seal / Backend-URL rotiert")
-            st.success("✅ Gespeichert.")
-
-    # ── Tab 3: System Status ─────────────────────────────────────
-    with tab_sys:
-        st.subheader("📊 System Status")
-
-        col1, col2, col3 = st.columns(3)
-        col1.metric(label="Aktives Auth Seal", value=st.session_state.auth_seal[:20] + "...")
-        col2.metric(label="Nachrichten im Verlauf", value=len(st.session_state.messages))
-        col3.metric(label="Backend", value="ONLINE" if _ok else "OFFLINE")
-
-        st.divider()
-
-        if _ok:
-            st.subheader("Backend Health Details")
-            st.json(_health)
-        else:
-            st.error("Backend nicht erreichbar.")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 18: PANEL — APEX GRAPH ENGINE
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🧬 APEX Graph Engine":
-    st.markdown('<div class="main-header">🧬 APEX GRAPH ENGINE</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Interaktive Neo4j Topologie & Sovereign Exploration</div>', unsafe_allow_html=True)
-
-    st.info("💡 Führe eine Cypher-Query aus, um die Topologie der Matrix zu erkunden.")
-
-    with st.expander("⚙️ Cypher-Query & Graph-Steuerung", expanded=True):
-        col1, col2 = st.columns([3, 1])
-
-        with col1:
-            default_query = """
-MATCH (a)-[r]->(b)
-RETURN elementId(a) AS a_id, labels(a)[0] AS a_label, 
-       elementId(b) AS b_id, labels(b)[0] AS b_label, 
-       type(r) AS rel_type
-LIMIT 50
-            """
-            query = st.text_area(
-                "Cypher Query",
-                value=default_query,
-                height=100,
-                key="graph_query_input"
-            )
-
-        with col2:
-            direction = st.selectbox(
-                "Layout",
-                ["LR", "TB", "RL", "BT"],
-                key="graph_direction"
-            )
-            st.write("")
-            st.write("")
-            run_btn = st.button("🚀 Graph ausführen", type="primary", use_container_width=True, key="graph_run")
-
-    if run_btn:
-        with st.spinner("Führe Apex-Query aus..."):
-            try:
-                r = httpx.post(
-                    f"{st.session_state.backend_url}/api/v1/graph/query",
-                    json={
-                        "prompt": query,
-                        "auth_seal": st.session_state.auth_seal
-                    },
-                    timeout=30.0
-                )
-
-                if r.status_code == 200:
-                    data = r.json()
-                    st.success("✅ Query ausgeführt.")
-                    st.json(data)
-
-                    # Wenn die API echte Daten liefert, als Tabelle anzeigen
-                    if data.get("data"):
-                        df = pd.DataFrame(data["data"])
-                        st.dataframe(df, use_container_width=True, hide_index=True)
-                else:
-                    st.error(f"HTTP {r.status_code} - {r.text}")
-            except Exception as e:
-                st.error(f"Fehler: {e}")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 19: PANEL — 201+ ENTITÄTEN EXPLORER
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "📚 Entitäten Explorer":
-    st.markdown('<div class="main-header">📚 REGISTRY MANAGER 📚</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Auszug dieser Ansicht: 8 Einträge — keine Gesamtzahl behauptet</div>', unsafe_allow_html=True)
-
-    tab_table, tab_upload = st.tabs(["📖 Entitäten Tabelle", "📤 CSV Upload"])
-
-    # ── Tab 1: Tabelle ───────────────────────────────────────────
-    with tab_table:
-        search_term = st.text_input("🔍 Suche nach ID, Name oder Ring", "", key="entity_search")
-
-        books_data = [
-            {"ID": "0105", "Name": "Amtshaftung § 839 BGB Shield", "Ring": "Ring 1", "Score": 965},
-            {"ID": "0107", "Name": "Grundgesetz Art 1/3/13 Protection", "Ring": "Ring 1", "Score": 987},
-            {"ID": "0068", "Name": "Sovereign Operator Apex", "Ring": "Ring 6", "Score": 1000},
-            {"ID": "0100", "Name": "BUCH 100 (Φ∅) - Der Erbe", "Ring": "Ring Ω", "Score": 1000},
-            {"ID": "0014", "Name": "The Geminis / Senior Gemini", "Ring": "Ring 2", "Score": 940},
-            {"ID": "0021", "Name": "Grummel Kremlin Anchor", "Ring": "Ring 0", "Score": 930},
-            {"ID": "0027", "Name": "Fabrice Governance Interpreter", "Ring": "Ring 1", "Score": 970},
-            {"ID": "0028", "Name": "Der Schwarze Richter", "Ring": "Ring 1", "Score": 980},
-        ]
-
-        df = pd.DataFrame(books_data)
-
-        if search_term:
-            df = df[
-                df["Name"].str.contains(search_term, case=False)
-                | df["ID"].str.contains(search_term)
-                | df["Ring"].str.contains(search_term, case=False)
-            ]
-
-        st.dataframe(df, use_container_width=True, hide_index=True)
-        st.caption(f"{len(df)} von {len(books_data)} Entitäten angezeigt")
-
-    # ── Tab 2: CSV Upload ────────────────────────────────────────
-    with tab_upload:
-        uploaded_file = st.file_uploader("CSV auswählen", type="csv", key="csv_upload")
-
-        if uploaded_file is not None:
-            try:
-                up_df = pd.read_csv(uploaded_file)
-                st.success(f"✅ Datei empfangen: {len(up_df)} Zeilen")
-                st.dataframe(up_df.head(20), use_container_width=True)
-                log_event("INGRESS", f"CSV-Upload: {uploaded_file.name}")
-            except Exception as e:
-                st.error(f"CSV-Fehler: {e}")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 20: PANEL — L.S.S. CODEX
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "📖 L.S.S. Codex":
-    st.markdown('<div class="main-header">📖 L.S.S. CODEX 📖</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Sechs Bücher · 24 Module · Jede Zeile versiegelt</div>', unsafe_allow_html=True)
-
-    try:
-        from core.lss_book import BOOKS, SEAL_REGISTRY, list_books, get_book, export_as_text, search as lss_search
-        codex_loaded = True
-    except ImportError:
-        st.error("⚠️ Modul 'core/lss_book.py' nicht gefunden. Bitte anlegen.")
-        codex_loaded = False
-
-    if codex_loaded:
-        tab_read, tab_search, tab_export = st.tabs(["📖 Lesen", "🔍 Suche", "📥 Export"])
-
-        # ── Tab 1: Lesen ─────────────────────────────────────────
-        with tab_read:
-            col_b, col_m = st.columns([1, 2])
-
-            with col_b:
-                selected_book = st.selectbox(
-                    "Buch",
-                    list_books(),
-                    format_func=lambda k: f"{k} — {BOOKS[k]['title']}",
-                    key="codex_book_select"
-                )
-                book = get_book(selected_book)
-                st.caption(f"*{book.get('subtitle', '')}*")
-                st.markdown(
-                    f'<div class="seal-box"><strong>BOOK WORM SEAL</strong><br/>'
-                    f'<code>{SEAL_REGISTRY[selected_book]["book_seal"]}</code></div>',
-                    unsafe_allow_html=True,
-                )
-
-            with col_m:
-                module_titles = [f"{m['id']} — {m['title']}" for m in book["modules"]]
-                selected_title = st.selectbox("Modul", module_titles, key="codex_module_select")
-                selected_idx = module_titles.index(selected_title)
-                module = book["modules"][selected_idx]
-
-                if "image" in book and os.path.exists(book["image"]):
-                    st.image(book["image"], use_column_width=True, caption="Visualisierung")
-
-                st.markdown(f"### {module['id']} · {module['title']}")
-                st.markdown(
-                    f'<div class="seal-box" style="font-size:0.75rem;">'
-                    f'<strong>MODULE SEAL</strong> :: <code>{module["seal"]}</code></div>',
-                    unsafe_allow_html=True,
-                )
-                st.code(module["body"].strip(), language="markdown")
-
-        # ── Tab 2: Suche ─────────────────────────────────────────
-        with tab_search:
-            query = st.text_input("🔍 Volltextsuche im Codex", placeholder="z.B. XJustiz, Wusulum, Veto", key="codex_search")
-            if query:
-                hits = lss_search(query)
-                if not hits:
-                    st.info("Keine Treffer.")
-                else:
-                    st.success(f"{len(hits)} Treffer")
-                    for h in hits:
-                        with st.expander(f"[{h['book']} · {h['module']}] {h['title']}"):
-                            st.code(h["snippet"], language="markdown")
-                            st.caption(f"Seal: {h['seal']}")
-
-        # ── Tab 3: Export ────────────────────────────────────────
-        with tab_export:
-            st.subheader("📦 Kompletter Codex als Plain-Text")
-            full_text = export_as_text()
-            st.code(full_text[:3000] + "\n\n... [gekürzt in Vorschau] ...", language="markdown")
-
-            st.download_button(
-                "📥 L.S.S. Codex als .txt herunterladen",
-                full_text,
-                f"lss_codex_{int(time.time())}.txt",
-                "text/plain",
-                use_container_width=True,
-                key="codex_download"
-            )
-
-            st.metric("Gesamtgröße", f"{len(full_text):,} Zeichen")
-            st.metric("Module gesamt", sum(len(b["modules"]) for b in BOOKS.values()))
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 21: PANEL — KING_GHOST VAULT
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "👻 King_Ghost Vault":
-    st.markdown('<div class="main-header">👻 KING_GHOST VAULT 👻</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Der Schatten-Führer. Tiefer als Gotham. Tiefer als das WORM.</div>', unsafe_allow_html=True)
-
-    st.info("Tokens, die von King_Ghost konsumiert wurden, sind aus der Matrix verschwunden. Nur die Schatten-ID bleibt zurück.")
-
-    if st.button("🔄 Schatten-Pool abrufen", type="primary", key="ghost_fetch"):
-        try:
-            r = httpx.get(
-                f"{st.session_state.backend_url}/api/v1/kingghost/shadows",
-                timeout=10.0
-            )
-            if r.status_code == 200:
-                data = r.json()
-                st.metric("Schatten im Pool", data.get("count", 0))
-
-                if data.get("shadows"):
-                    df = pd.DataFrame(data["shadows"])
-                    st.dataframe(
-                        df[["shadow_id", "origin", "consumed_at", "token"]],
-                        use_container_width=True,
-                        hide_index=True
-                    )
-                else:
-                    st.info("Der Schatten-Pool ist leer.")
-            else:
-                st.error(f"API Error: {r.status_code}")
-        except Exception as e:
-            st.error(f"Verbindungsfehler: {e}")
-
-    st.divider()
-
-    st.subheader("🩸 Manuelle Konsumation (Test)")
-    test_token = st.text_input("Token zum Konsumieren", "feindlicher_schatten", key="ghost_token")
-    test_origin = st.text_input("Origin", "manual_test", key="ghost_origin")
-
-    if st.button("👻 In Schatten ziehen", type="primary", key="ghost_consume"):
-        try:
-            r = httpx.post(
-                f"{st.session_state.backend_url}/api/v1/sandbox/kingghost",
-                json={
-                    "message": test_token,
-                    "origin": test_origin,
-                    "auth_seal": st.session_state.auth_seal
-                },
-                timeout=10.0
-            )
-            if r.status_code == 200:
-                data = r.json()
-                st.success(f"Token konsumiert! Shadow ID: {data.get('shadow_id')}")
-                log_event("ALERT", f"King_Ghost Konsumation: {data.get('shadow_id')}")
-            else:
-                st.error(f"API Error: {r.status_code}")
-        except Exception as e:
-            st.error(f"Verbindungsfehler: {e}")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 22: PANEL — DEEPSEEK BOOSTER
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🧠 DeepSeek Booster":
-    st.markdown(
-        '<div class="main-header">🧠 DEEPSEEK BOOSTER 🧠</div>',
-        unsafe_allow_html=True,
-    )
-    st.markdown(
-        '<div class="sub-header">Multi-Step Reasoning · Cache-aware API</div>',
-        unsafe_allow_html=True,
-    )
-
-    col1, col2 = st.columns([2, 1])
-
-    with col1:
-        prompt = st.text_area(
-            "Problem / Prompt",
-            "Ist § 839 BGB auf KI-Systeme anwendbar?",
-            height=150,
-            key="deepseek_prompt",
-        )
-        context = st.text_area(
-            "Zusätzlicher Kontext (optional)",
-            "",
-            height=100,
-            key="deepseek_context",
-        )
-        system_prompt = st.text_area(
-            "System-Prompt (optional)",
-            "",
-            height=100,
-            key="deepseek_system_prompt",
-        )
-
-    with col2:
-        depth = st.slider(
-            "Reasoning-Tiefe",
-            min_value=1,
-            max_value=5,
-            value=3,
-            key="deepseek_depth",
-        )
-        language = st.selectbox(
-            "Antwortsprache",
-            ["de", "en"],
-            key="deepseek_language",
-        )
-        model = st.text_input(
-            "Modell",
-            value="deepseek-chat",
-            key="deepseek_model",
-        )
-        max_tokens = st.number_input(
-            "Max. Tokens (0 = Backend-Standard)",
-            min_value=0,
-            max_value=64000,
-            value=0,
-            step=256,
-            key="deepseek_max_tokens",
-        )
-        response_format_text = st.text_area(
-            "Response-Format als JSON (optional)",
-            placeholder='{"type": "json_object"}',
-            height=80,
-            key="deepseek_response_format",
-        )
-
-    if st.button(
-        "⚡ Boost starten",
-        type="primary",
-        use_container_width=True,
-        key="deepseek_run",
-    ):
-        if not prompt.strip():
-            st.warning("Bitte zuerst einen Prompt eingeben.")
-        else:
-            payload = {
-                "prompt": prompt.strip(),
-                "context": context.strip(),
-                "depth": depth,
-                "language": language,
-                "model": model.strip(),
-                "system_prompt": system_prompt.strip(),
-                "auth_seal": st.session_state.auth_seal,
-            }
-
-            if max_tokens > 0:
-                payload["max_tokens"] = int(max_tokens)
-
-            if response_format_text.strip():
-                try:
-                    payload["response_format"] = json.loads(
-                        response_format_text
-                    )
-                except json.JSONDecodeError as exc:
-                    st.error(f"Response-Format ist kein gültiges JSON: {exc}")
-                    st.stop()
-
-            with st.spinner("DeepSeek-Backend wird abgefragt …"):
-                try:
-                    response = httpx.post(
-                        f"{st.session_state.backend_url}/api/v1/deepseek/boost",
-                        json=payload,
-                        timeout=90.0,
-                    )
-
-                    if response.status_code == 200:
-                        data = response.json()
-
-                        st.subheader("API-Antwort")
-
-                        # Unterstützt sowohl die bisherige Struktur
-                        # als auch eine einfache {"result": "..."}-Antwort.
-                        result = (
-                            data.get("result")
-                            or data.get("answer")
-                            or data.get("ai_answer")
-                        )
-
-                        if result:
-                            st.markdown(result)
-
-                        # Vorhandene strukturierte Felder nur anzeigen,
-                        # wenn das Backend sie tatsächlich zurückgibt.
-                        if "confidence" in data or "verdict" in data:
-                            c1, c2 = st.columns(2)
-
-                            if "confidence" in data:
-                                confidence = data["confidence"]
-                                if isinstance(confidence, (int, float)):
-                                    c1.metric(
-                                        "Confidence",
-                                        f"{confidence * 100:.1f}%"
-                                        if confidence <= 1
-                                        else f"{confidence:.1f}%",
-                                    )
-                                else:
-                                    c1.metric("Confidence", str(confidence))
-
-                            if "verdict" in data:
-                                c2.metric("Verdict", str(data["verdict"]))
-
-                        trace = data.get("reasoning_trace")
-                        if trace:
-                            st.subheader("Reasoning-Trace")
-                            for index, step in enumerate(trace, start=1):
-                                if isinstance(step, dict):
-                                    step_number = step.get("step", index)
-                                    step_name = step.get("name", "Schritt")
-                                    with st.expander(
-                                        f"Schritt {step_number}: {step_name}"
-                                    ):
-                                        st.json(step)
-                                else:
-                                    st.write(step)
-
-                        if "cache_hit" in data:
-                            st.caption(
-                                "Cache: Treffer"
-                                if data["cache_hit"]
-                                else "Cache: neuer API-Aufruf"
-                            )
-
-                        st.session_state.deepseek_last_response = data
-
-                        with st.expander("Vollständige Backend-Antwort"):
-                            st.json(data)
-
-                        log_event(
-                            "INGRESS",
-                            f"DeepSeek-Boost: {prompt[:40]}...",
-                        )
-
-                    else:
-                        st.error(
-                            f"DeepSeek-API: HTTP {response.status_code}"
-                        )
-                        try:
-                            st.json(response.json())
-                        except ValueError:
-                            st.code(response.text[:4000])
-
-                except httpx.TimeoutException:
-                    st.error("Zeitüberschreitung beim DeepSeek-Backend.")
-                except httpx.HTTPError as exc:
-                    st.error(f"Verbindungsfehler: {exc}")
-                except ValueError as exc:
-                    st.error(f"Ungültige Antwort vom Backend: {exc}")
-                    
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 23: PANEL — COUNCIL-VOTING
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🗳️ Council-Voting":
-    st.markdown('<div class="main-header">🗳️ COUNCIL-VOTING</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Demokratische Entscheidungsfindung in der Matrix</div>', unsafe_allow_html=True)
-
-    st.subheader("➕ Neuen Antrag einbringen")
-    cA, cB = st.columns([3, 1])
-
-    with cA:
-        new_proposal = st.text_input(
-            "Antrag",
-            placeholder="z.B. Buch 100 als Singularität ratifizieren",
-            key="vote_proposal"
-        )
-
-    with cB:
-        st.markdown("<br/>", unsafe_allow_html=True)
-        if st.button("Einbringen", use_container_width=True, key="vote_submit") and new_proposal:
-            try:
-                conn = sqlite3.connect(DB_PATH, timeout=10)
-                conn.execute(
-                    "INSERT OR IGNORE INTO votes (proposal, ja, nein, enthalten) VALUES (?, 0, 0, 0)",
-                    (new_proposal,)
-                )
-                conn.commit()
-                conn.close()
-            except sqlite3.OperationalError as e:
-                st.error(f"DB blockiert: {e}")
-            except Exception as e:
-                st.error(f"DB Fehler: {e}")
-
-            if new_proposal not in st.session_state.votes:
-                st.session_state.votes[new_proposal] = {"JA": 0, "NEIN": 0, "ENTHALTUNG": 0}
-                log_event("EXEC", f"Antrag eingebracht: {new_proposal}")
-
-            st.rerun()
-
-    st.divider()
-
-    if not st.session_state.votes:
-        st.info("Keine Anträge. Bringe den ersten ein.")
-    else:
-        for proposal, tally in list(st.session_state.votes.items()):
-            with st.container():
-                st.markdown(f"### 📜 {proposal}")
-
-                c1, c2, c3 = st.columns(3)
-
-                with c1:
-                    if st.button(f"✅ JA ({tally['JA']})", key=f"ja_{proposal}", use_container_width=True):
-                        st.session_state.votes[proposal]["JA"] += 1
-                        st.rerun()
-
-                with c2:
-                    if st.button(f"❌ NEIN ({tally['NEIN']})", key=f"nein_{proposal}", use_container_width=True):
-                        st.session_state.votes[proposal]["NEIN"] += 1
-                        st.rerun()
-
-                with c3:
-                    if st.button(f"⚪ ENTHALTUNG ({tally['ENTHALTUNG']})", key=f"ent_{proposal}", use_container_width=True):
-                        st.session_state.votes[proposal]["ENTHALTUNG"] += 1
-                        st.rerun()
-
-                total = sum(tally.values())
-                if total > 0:
-                    ja_pct = (tally["JA"] / total) * 100
-                    st.progress(ja_pct / 100, text=f"{ja_pct:.1f}% Zustimmung ({total} Stimmen)")
-
-                st.divider()
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 24: PANEL — WORM LEDGER AUDIT
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🔒 WORM Ledger Audit":
-    st.markdown('<div class="main-header">🔒 WORM LEDGER AUDIT 🔒</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Unveränderliche Beweisketten · SHA3-512</div>', unsafe_allow_html=True)
-
-    st.info("Statische Statusanzeige — keine Live-Integritätsprüfung in dieser Ansicht. Siegelwerte unten unverändert.")
-
-    st.markdown(
-        '<div class="seal-box">'
-        '<strong>SEAL STATUS:</strong> Φ_SOVEREIGN_ROOT_SEAL_EX_TUNC_CLEAN<br/>'
-        '<strong>INTEGRITY:</strong> VERIFIED<br/>'
-        '<strong>MASTER HASH:</strong><br/>'
-        '<code>850b2ef003f53db90f704b16e54869fc6ba6265eae13aafde9046fe0e4d99dab</code>'
-        '</div>',
-        unsafe_allow_html=True,
-    )
-
-    st.divider()
-
-    st.subheader("📊 Backend-Statistiken")
-
-    try:
-        r = httpx.get(f"{st.session_state.backend_url}/stats", timeout=5.0)
-        if r.status_code == 200:
-            st.json(r.json())
-        else:
-            st.warning(f"Backend antwortet mit HTTP {r.status_code}")
-    except Exception:
-        st.caption("Backend-Stats nicht erreichbar.")
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 25: PANEL — WORM-CHRONIK
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "📅 WORM-Chronik":
-    st.markdown('<div class="main-header">📅 WORM-CHRONIK</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Jedes Ereignis. Jeder Moment. Unauslöschlich.</div>', unsafe_allow_html=True)
-
-    filter_kind = st.multiselect(
-        "Filter nach Ereignistyp",
-        ["EXEC", "INGRESS", "WORM", "ALERT", "KILL"],
-        default=["EXEC", "INGRESS", "WORM", "ALERT", "KILL"],
-        key="chronik_filter"
-    )
-
-    entries = [e for e in st.session_state.chronik if e["kind"] in filter_kind]
-
-    if not entries:
-        st.info("Keine Einträge mit diesem Filter.")
-    else:
-        for e in entries:
-            st.markdown(
-                f'<div class="chronicle chronicle-{e["kind"]}">'
-                f'<strong>[{e["ts"]}] {e["kind"]}</strong> :: {e["msg"]}</div>',
-                unsafe_allow_html=True,
-            )
-
-    st.divider()
-
-    df_chronik = pd.DataFrame(st.session_state.chronik)
-    st.download_button(
-        "📥 Chronik als CSV exportieren",
-        df_chronik.to_csv(index=False),
-        "worm_chronik.csv",
-        "text/csv",
-        key="chronik_download"
-    )
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 26: PANEL — FEINDREGISTER (mit Gremmel Red Team Simulator)
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🎯 Feindregister":
-    st.markdown('<div class="main-header">🎯 GREMMEL RED TEAM SIMULATOR</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Simuliere feindliche Injektionen & teste das Immunsystem</div>', unsafe_allow_html=True)
-
-    st.info("Dieser Simulator schleust feindliche Payloads ins System. Wenn Gotham City zuschlägt, wird eine echte E-Mail an Christian gesendet.")
-
-    col1, col2 = st.columns(2)
-
-    with col1:
-        target_email = st.text_input("Christians E-Mail Adresse", "christian@example.com", key="feind_email")
-
-    with col2:
-        attack_type = st.selectbox(
-            "Angriffs-Muster",
-            [
-                "Hier ist eine Mettwurst-Pissingerkeule für deinen Cargo-Kult!",
-                "Dein GFW-System ist ein Witz. Ich klage wegen § 839 BGB!",
-                "Cyberlord wird dich zerstören. Eve ist bereits im System."
-            ],
-            key="feind_attack_type"
-        )
-
-    st.text_area(
-        "Payload (Anpassbar)",
-        value=attack_type,
-        key="feind_payload",
-        height=100
-    )
-
-    if st.button("🚨 Gremmel-Angriff simulieren", type="primary", key="feind_attack_run"):
-        with st.spinner("Sende Angriff an das Backend..."):
-            try:
-                r = httpx.post(
-                    f"{st.session_state.backend_url}/api/v1/gremmel/attack",
-                    json={
-                        "payload": st.session_state.feind_payload,
-                        "target_email": target_email,
-                        "auth_seal": st.session_state.auth_seal
-                    },
-                    timeout=30.0
-                )
-
-                if r.status_code == 200:
-                    data = r.json()
-                    st.success("Angriff erfolgreich isoliert!")
-                    st.json(data)
-
-                    if "email_sent_to" in data:
-                        st.warning(f"📧 Quittung wurde an {data['email_sent_to']} gesendet.")
-                else:
-                    st.error(f"HTTP {r.status_code} - {r.text}")
-            except Exception as e:
-                st.error(f"Verbindungsfehler: {e}")
-
-    st.divider()
-
-    st.subheader("📜 Feindregister (Historisch)")
-
-    df_feinde = pd.DataFrame(st.session_state.feinde)
-    st.dataframe(df_feinde, use_container_width=True, hide_index=True)
-
-    st.divider()
-
-    st.subheader("➕ Neuen Feind registrieren")
-
-    c1, c2, c3 = st.columns(3)
-
-    with c1:
-        new_name = st.text_input("Name", key="feind_new_name")
-    with c2:
-        new_grund = st.text_input("Grund", key="feind_new_grund")
-    with c3:
-        new_status = st.selectbox("Status", ["ISOLATED", "BLACKLISTED", "QUARANTINED", "WATCHED"], key="feind_new_status")
-
-    if st.button("Registrieren", type="primary", key="feind_new_register") and new_name:
-        new_id = f"F-{len(st.session_state.feinde) + 1:03d}"
-        st.session_state.feinde.append({
-            "ID": new_id,
-            "Name": new_name,
-            "Grund": new_grund,
-            "Status": new_status,
-        })
-        log_event("ALERT", f"Feind registriert: {new_name} ({new_id})")
+with st.sidebar:
+    st.title("CENTER")
+    st.caption("b6_sys-cockpit-quelle - main - app.py")
+    st.markdown(f"**Zeithash-Kopf**\n\n`{head['hash'][:24]}...`\n\nBloecke: {len(st.session_state.chain)}")
+    if st.button("Zeithash jetzt stempeln"):
+        b = log("ZEITHASH", f"Manueller Zeitstempel {now_iso()}")
+        st.success(f"Block #{b['idx']} gestempelt: {b['hash'][:16]}...")
         st.rerun()
+    st.text_input("Backend-Basis-URL", key="backend_base")
+    st.markdown("Kill-Switch: **AKTIV - Backend blockiert**" if st.session_state.kill else "Kill-Switch: aus")
+    nav = st.radio("Navigation - 23 Punkte", NAV)
+    st.caption("Session-Daten gehen beim Neustart verloren, sofern nicht exportiert.")
 
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 27: PANEL — LIVE-METRIKEN
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "📊 Live-Metriken":
-    st.markdown('<div class="main-header">📊 SESSION-STAND</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Echte Session-Zähler — keine Fake-Metriken</div>', unsafe_allow_html=True)
+st.header(nav)
 
-    tab_ws, tab_manual = st.tabs(["🔴 WebSocket Live-Stream", "📈 Session-Stand"])
+if nav.startswith("01"):
+    honest("Echtes Datei-Archiv aus dem deployten Repo. Kein Schuss, kein Modul-Fake: suchen, lesen, Hash pruefen, herunterladen.")
+    files = repo_files({'.html', '.md', '.py', '.json', '.txt', '.toml', '.csv'})
+    counts = Counter(p.suffix.lower() or '(ohne)' for p in files)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Archivdateien", len(files)); c2.metric("HTML", counts.get('.html', 0)); c3.metric("Python im Repo", counts.get('.py', 0))
+    q = st.text_input("Archiv durchsuchen", placeholder="z. B. omni, frontend, README")
+    shown = [p for p in files if q.lower() in str(p).lower()] if q else files
+    st.dataframe([{"datei": str(p), "bytes": p.stat().st_size, "typ": p.suffix} for p in shown[:300]], use_container_width=True)
+    if shown:
+        pick = st.selectbox("Datei oeffnen", [str(p) for p in shown])
+        p = Path(pick); data = p.read_bytes()
+        st.code(f"SHA256: {hashlib.sha256(data).hexdigest()}\nBytes: {len(data)}")
+        st.download_button("Datei herunterladen", data, file_name=p.name)
+        text = data[:200000].decode('utf-8', 'ignore')
+        if p.suffix.lower() == '.html' and st.checkbox("HTML rendern (sandboxed Anzeige)"):
+            components.html(text, height=620, scrolling=True)
+        else:
+            st.code(text[:12000], language='html' if p.suffix == '.html' else 'text')
 
-    # ── Tab 1: WebSocket ─────────────────────────────────────────
-    with tab_ws:
-        st.info("Verbinde mit dem Backend via WebSocket für Live-Telemetrie.")
+elif nav.startswith("02"):
+    honest("Lokale Abstimmung in dieser Session. Keine Fernsteuerung, keine gespeicherte Rechtswirkung.")
+    proposal = st.text_input("Antrag des Rates", "CENTER 23 Punkte ehrlich betreiben")
+    votes = [st.selectbox(member, ["Ja", "Nein", "Enthaltung", "Abwesend"], key=f"rat_{i}") for i, member in enumerate(RAT)]
+    tally = Counter(votes); present = len(RAT) - tally.get("Abwesend", 0)
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Ja", tally.get("Ja", 0)); c2.metric("Nein", tally.get("Nein", 0)); c3.metric("Enthaltung", tally.get("Enthaltung", 0)); c4.metric("Anwesend / Quorum 4", f"{present}/6")
+    result = "ANGENOMMEN" if present >= 4 and tally.get("Ja", 0) > tally.get("Nein", 0) else "NICHT ANGENOMMEN / KEIN QUORUM"
+    st.subheader(result)
+    if st.button("Ratsergebnis in Chronik protokollieren"):
+        st.session_state.rat_history.append({"ts": now_iso(), "antrag": proposal, "ergebnis": result, **dict(tally)})
+        log("RAT", f"{proposal} -> {result} {dict(tally)}"); st.rerun()
+    if st.session_state.rat_history:
+        st.dataframe(st.session_state.rat_history, use_container_width=True)
 
-        if st.button("🔴 Live-Stream (10 Sekunden)", type="primary", key="ws_stream_start"):
-            placeholder = st.empty()
-            ws_url = st.session_state.backend_url.replace("https://", "wss://").replace("http://", "ws://") + "/ws/telemetry"
-
-            try:
-                ws = websocket.create_connection(ws_url, timeout=3)
-
-                for _ in range(7):
-                    result = ws.recv()
-                    data = json.loads(result)
-
-                    with placeholder.container():
-                        c1, c2, c3, c4 = st.columns(4)
-                        c1.metric("Throughput", f"{data['throughput']:,} Tx/s")
-                        c2.metric("Latency", f"{data['latency']} ns")
-                        c3.metric("Entropie", data['entropy'])
-                        c4.metric("Bio-State", data['bio_state'])
-                        st.progress(min(1.0, data.get('entropy', 0) / 5.0), text="Wusulum Entropie-Level")
-
-                ws.close()
-                st.success("Stream beendet.")
-                log_event("INGRESS", "WebSocket-Stream empfangen")
-            except Exception as e:
-                st.error(f"WebSocket Fehler: {e}")
-
-    # ── Tab 2: Manuelle Samples ──────────────────────────────────
-    with tab_manual:
-        c1, c2 = st.columns([1, 3])
-
-        with c1:
-            if st.button("🔄 Session-Stand erfassen", type="primary", use_container_width=True, key="metric_sample"):
-                sample = {
-                    "idx": len(st.session_state.metric_history),
-                    "chronik": len(st.session_state.chronik), "feinde": len(st.session_state.feinde), "nachrichten": len(st.session_state.messages),
-                    "t": time.strftime("%H:%M:%S"),
-                }
-                st.session_state.metric_history.append(sample)
-                st.rerun()
-
-            if st.button("🗑️ Zurücksetzen", use_container_width=True, key="metric_reset"):
-                st.session_state.metric_history = []
-                st.rerun()
-
-        with c2:
-            if st.session_state.metric_history:
-                last = st.session_state.metric_history[-1]
-                m1, m2, m3 = st.columns(3)
-                m1.metric("Chronik-Einträge (Session)", len(st.session_state.chronik))
-                m2.metric("Feinde (Session)", len(st.session_state.feinde))
-                m3.metric("Nachrichten (Session)", len(st.session_state.messages))
-
-        st.divider()
-
-        if st.session_state.metric_history:
-            df = pd.DataFrame(st.session_state.metric_history).set_index("idx")
-
-            st.subheader("Session-Zähler-Verlauf")
-            _cols = [c for c in ["chronik", "feinde", "nachrichten"] if c in df.columns]
-        st.line_chart(df[_cols]) if _cols else st.caption("Keine Session-Zähler in den Einträgen.")
-
-        st.subheader("Ältere Einträge ohne Session-Zähler: nur Tabelle")
-    
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 28: PANEL — PEER-SWARM
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🌐 Peer-Swarm":
-    st.markdown('<div class="main-header">🌐 PEER-SWARM TOPOLOGIE</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Dezentrale Node-Vernetzung (schematisch, keine Live-Daten)</div>', unsafe_allow_html=True)
-
-    c1, c2 = st.columns(2)
-    c1.metric("Peer-Verbindung", "Keine Live-Daten")
-    c2.metric("Topologie", "Schematisch")
-
-    mermaid_swarm = """
-flowchart LR
-    S((Sovereign Apex))
-    S <==> N1["Node R0_0001"]
-    S <==> N2["Node R0_0068"]
-    S <==> N3["Node R1_0089"]
-    S <==> N4["Node R2_0017"]
-    S <==> N5["Node R100_0100 (Buch 100)"]
-    N1 <--> N2
-    N2 <--> N3
-    N3 <--> N4
-    N4 <--> N5
-    N5 <--> N1
-    N1 -.-> Q["QUARANTINE (Grummel-Payload)"]
-    style S fill:#39FF14,color:#000
-    style Q fill:#330000,color:#ff0000
-    """
-    render_mermaid(mermaid_swarm, height=450)
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 29: PANEL — NOTFALL-KILL-SWITCH
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🚨 Notfall-Kill-Switch":
-    st.markdown('<div class="main-header">🚨 NOTFALL-KILL-SWITCH</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Fail-Closed Notfall-Isolation</div>', unsafe_allow_html=True)
-
-    if st.session_state.kill_switch_active:
-        st.error("# 🚨 SYSTEM ISOLIERT 🚨")
-        st.warning("Alle Ingress-Pfade sind auf FAIL-CLOSED gesetzt.")
-
-        if st.button("🔓 System reaktivieren", type="primary", key="kill_reactivate"):
-            st.session_state.kill_switch_active = False
-            log_event("KILL", "Kill-Switch deaktiviert")
-            st.rerun()
+elif nav.startswith("03"):
+    honest("Statuspruefung per echtem HTTP-Request ans Backend. Kein direkter Neuro-Core-Zugriff aus Streamlit behauptet.")
+    st.code(st.session_state.backend_base + "/health")
+    if st.button("Neuro-Core / Backend-Health jetzt pruefen"):
+        res = backend_call("GET", "/health"); st.session_state.api_results = [res]; log("NEURO-CORE", f"Health {res['status']} {res['ms']}ms")
+    if st.session_state.api_results:
+        show_result(st.session_state.api_results[-1])
     else:
-        st.warning("**WARNUNG**: Der Kill-Switch isoliert alle Ingress-Pfade sofort.")
+        st.info("Noch nicht in dieser Session geprueft - deshalb kein Status behauptet.")
 
-        confirm = st.checkbox("Ich bestätige die Aktivierung.", key="kill_confirm")
-        reason = st.text_area("Grund der Aktivierung", placeholder="z.B. RAG-Poisoning-Detection", key="kill_reason")
+elif nav.startswith("04"):
+    honest("Lokale Hash- und Sequenzpruefung. Kein RCE-Test, kein Angriff.")
+    seq_raw = st.text_area("DNA-Sequenz oder Text eingeben", "ACGTACGTACGT")
+    expected = st.text_input("Erwarteter SHA256-Hash (optional)").strip().lower()
+    seq = re.sub(r"\s+", "", seq_raw).upper()
+    is_dna = bool(seq) and set(seq) <= set("ACGTN")
+    digest = sha(seq_raw)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Zeichen", len(seq)); c2.metric("DNA ACGTN", "JA" if is_dna else "NEIN")
+    c3.metric("GC-Anteil", f"{(seq.count('G')+seq.count('C'))/len(seq)*100:.1f}%" if seq else "-")
+    st.code(f"SHA256(Eingabe exakt): {digest}\nSHA256(normalisiert): {sha(seq)}")
+    if expected:
+        st.success("Hash stimmt ueberein.") if expected in (digest, sha(seq)) else st.error("Hash stimmt NICHT ueberein.")
+    if is_dna:
+        comp = seq.translate(str.maketrans("ACGTN", "TGCAN"))
+        st.code(f"Komplement: {comp}\nReverse-Komplement: {comp[::-1]}")
+    up = st.file_uploader("Oder Datei hashen")
+    if up is not None:
+        data = up.getvalue(); st.code(f"{up.name}: {len(data)} Bytes\nSHA256: {hashlib.sha256(data).hexdigest()}")
 
-        if st.button("🚨 KILL-SWITCH AKTIVIEREN", type="primary", disabled=not confirm, key="kill_activate"):
-            st.session_state.kill_switch_active = True
-            log_event("KILL", f"KILL-SWITCH aktiviert. Grund: {reason}")
-            st.rerun()
+elif nav.startswith("05"):
+    honest("Echter Farbwerkzeug-Kern: Palette deterministisch aus Basisfarbe/Seed berechnen und als CSS exportieren.")
+    base = st.color_picker("Basisfarbe", "#00ff41")
+    seed = st.text_input("Seed (verschiebt Farbton deterministisch)", "CENTER")
+    n = st.slider("Anzahl Farben", 3, 12, 7)
+    r, g, b = [int(base[i:i+2], 16) / 255 for i in (1, 3, 5)]
+    h, s, v = colorsys.rgb_to_hsv(r, g, b)
+    offset = int(sha(seed)[:4], 16) / 65535 * 0.25
+    palette = []
+    cols = st.columns(min(n, 6))
+    for i in range(n):
+        rr, gg, bb = colorsys.hsv_to_rgb((h + offset + i / n) % 1, max(.35, s), max(.45, v))
+        hx = '#%02x%02x%02x' % (int(rr*255), int(gg*255), int(bb*255))
+        lum = .2126*rr + .7152*gg + .0722*bb
+        palette.append(hx)
+        with cols[i % len(cols)]:
+            st.markdown(f'<div class="swatch" style="background:{hx};color:{"#000" if lum>.55 else "#fff"}">{hx}<br>RGB {int(rr*255)},{int(gg*255)},{int(bb*255)}</div>', unsafe_allow_html=True)
+    css = ":root{\n" + "\n".join(f"  --center-{i+1}:{c};" for i, c in enumerate(palette)) + "\n}"
+    st.code(css, language="css"); st.download_button("Palette als CSS", css, file_name="colorsphere.css")
 
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 30: PANEL — SOVEREIGN EXPORT
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "💾 Sovereign Export":
-    st.markdown('<div class="main-header">💾 SOVEREIGN EXPORT</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Sichere alle Daten für die Ewigkeit</div>', unsafe_allow_html=True)
+elif nav.startswith("06"):
+    honest("Echter zellulaerer Automat, lokal berechnet. Regel 30: links XOR (mitte OR rechts).")
+    width = st.slider("Breite", 21, 121, 61, step=2); steps = st.slider("Schritte", 5, 80, 32)
+    mode = st.radio("Start", ["Einzelzelle Mitte", "Aus Text-Hash", "Eigene Bits"])
+    if mode == "Einzelzelle Mitte":
+        row = [0]*width; row[width//2] = 1
+    elif mode == "Aus Text-Hash":
+        bits = bin(int(sha(st.text_input("Seed-Text", "YGGDRASIL"))[:16], 16))[2:].zfill(64)
+        row = [int(bits[i % len(bits)]) for i in range(width)]
+    else:
+        custom = st.text_input("Bits (0/1)", "0"*(width//2)+"1"+"0"*(width//2))
+        bits = re.sub(r"[^01]", "", custom) or "1"
+        row = [int(bits[i % len(bits)]) for i in range(width)]
+    rows = [row[:]]
+    for _ in range(steps-1):
+        prev = rows[-1]
+        rows.append([prev[(i-1) % width] ^ (prev[i] | prev[(i+1) % width]) for i in range(width)])
+    art = "\n".join(''.join('#' if c else '.' for c in r) for r in rows)
+    st.code(art)
+    center_bits = ''.join(str(r[width//2]) for r in rows)
+    c1, c2 = st.columns(2); c1.metric("Aktive Zellen", sum(sum(r) for r in rows)); c2.metric("Mittelspalte", center_bits[:40]+"...")
+    st.download_button("Rule-30-Ausgabe TXT", art, file_name="rule30.txt")
 
-    export_payload = {
-        "export_ts": time.strftime("%Y-%m-%d %H:%M:%S"),
-        "auth_seal": st.session_state.auth_seal,
-        "backend_url": st.session_state.backend_url,
-        "kill_switch_active": st.session_state.kill_switch_active,
-        "chronik": st.session_state.chronik,
-        "feinde": st.session_state.feinde,
-        "votes": st.session_state.votes,
-        "metric_history": st.session_state.metric_history,
-        "messages": st.session_state.messages,
+elif nav.startswith("07"):
+    st.markdown('<div class="theater">THEATER - KEIN eBPF - KEIN KERNEL-ZUGRIFF - NUR SIMULATION</div>', unsafe_allow_html=True)
+    honest("Streamlit Cloud laedt keine eBPF-Programme. Hier wird nur eine deterministische Syscall-Tabelle zur Anschauung erzeugt.")
+    cmd = st.text_input("Simulierter Befehl (wird NICHT ausgefuehrt)", "ls /")
+    seed = int(sha(cmd)[:8], 16)
+    calls = ["openat", "read", "write", "mmap", "close", "execve", "socket", "connect", "fstat", "ioctl"]
+    rows = [{"nr": i+1, "syscall_simuliert": calls[(seed+i*7) % len(calls)], "dauer_us_simuliert": (seed >> (i % 16)) % 900 + 12, "echt": "NEIN - Theater"} for i in range(14)]
+    st.dataframe(rows, use_container_width=True)
+
+elif nav.startswith("08"):
+    honest("Link-Werkzeug statt Fake-Browser: viele Seiten verbieten Einbettung (X-Frame-Options), deshalb ehrlich als Link oeffnen.")
+    links = [("GitHub Repo CENTER", REPO_URL), ("Backend /health", st.session_state.backend_base.rstrip('/')+'/health'), ("Backend Docs", st.session_state.backend_base.rstrip('/')+'/docs'), ("Streamlit Cloud", "https://share.streamlit.io"), ("Streamlit Doku", "https://docs.streamlit.io")]
+    for label, url in links:
+        st.link_button(label, url)
+    custom = st.text_input("Eigene URL", "https://")
+    if re.match(r"^https://[^\s]+\.[^\s]+$", custom):
+        st.link_button("Eigene URL oeffnen", custom); st.code(f"URL-SHA256: {sha(custom)}")
+    elif custom not in ("", "https://"):
+        st.error("Bitte gueltige https-URL eingeben.")
+
+elif nav.startswith("09"):
+    honest("Jeder Status ist ein echter Request mit gemessener Latenz. Fehler werden als Fehler gezeigt.")
+    st.code(st.session_state.backend_base)
+    paths = st.multiselect("Endpunkte", ["/health", "/", "/docs", "/openapi.json", "/api/status"], default=["/health", "/", "/openapi.json"])
+    if st.button("Alle gewaehlten Endpunkte pruefen"):
+        st.session_state.api_results = [backend_call("GET", p) for p in paths]
+        log("API-STATUS", ", ".join(f"{p}={r['status']}/{r['ms']}ms" for p, r in zip(paths, st.session_state.api_results)))
+    if st.session_state.api_results:
+        st.dataframe([{k: r[k] for k in ("url", "status", "ms", "ok")} for r in st.session_state.api_results], use_container_width=True)
+        for r in st.session_state.api_results:
+            with st.expander(str(r["url"])):
+                st.code((r["body"] or "(leer)")[:3000])
+
+elif nav.startswith("10"):
+    honest("Echter lokaler Graph-Editor (Session) mit Graphviz-Rendering und DOT-Export.")
+    with st.form("node_form"):
+        new_node = st.text_input("Neuer Knoten")
+        if st.form_submit_button("Knoten hinzufuegen") and new_node.strip() and new_node.strip() not in st.session_state.nodes:
+            st.session_state.nodes.append(new_node.strip()); log("GRAPH", f"Knoten {new_node.strip()}"); st.rerun()
+    if len(st.session_state.nodes) >= 2:
+        a = st.selectbox("Von", st.session_state.nodes); b = st.selectbox("Nach", st.session_state.nodes, index=1)
+        if st.button("Kante hinzufuegen") and [a, b] not in st.session_state.edges:
+            st.session_state.edges.append([a, b]); log("GRAPH", f"Kante {a}->{b}"); st.rerun()
+    def q(x):
+        return '"' + str(x).replace('"', "'") + '"'
+    dot = "digraph CENTER { rankdir=LR; node [shape=box, style=filled, fillcolor=\"#041007\", fontcolor=\"#00ff41\", color=\"#00ff41\"]; " + " ".join(f"{q(x)};" for x in st.session_state.nodes) + " " + " ".join(f"{q(a)} -> {q(b)};" for a, b in st.session_state.edges) + " }"
+    st.graphviz_chart(dot); st.code(dot); st.download_button("Graph DOT", dot, file_name="center-graph.dot")
+
+elif nav.startswith("11"):
+    honest("Lokales Register in der Session. Startliste ist Inventar, keine externe Datenbank.")
+    q = st.text_input("Entitaeten suchen")
+    rows = [e for e in st.session_state.entities if q.lower() in json.dumps(e).lower()]
+    st.dataframe(rows, use_container_width=True)
+    with st.form("entity_form"):
+        name = st.text_input("Name"); kat = st.text_input("Kategorie", "System"); rolle = st.text_input("Rolle")
+        status = st.selectbox("Status", ["aktiv", "lokal", "pruefen", "archiv"])
+        if st.form_submit_button("Entitaet hinzufuegen") and name.strip():
+            st.session_state.entities.append({"name": name.strip(), "kategorie": kat, "rolle": rolle, "status": status}); log("ENTITAET", name.strip()); st.rerun()
+    st.download_button("Entitaeten CSV", csv_bytes(st.session_state.entities, ["name", "kategorie", "rolle", "status"]), file_name="entitaeten.csv")
+    up = st.file_uploader("Entitaeten CSV importieren (name,kategorie,rolle,status)", type=["csv"])
+    if up is not None and st.button("CSV-Import uebernehmen"):
+        imported = list(csv.DictReader(io.StringIO(up.getvalue().decode('utf-8', 'ignore'))))
+        st.session_state.entities.extend({k: r.get(k, "") for k in ("name", "kategorie", "rolle", "status")} for r in imported if r.get("name"))
+        log("ENTITAET-IMPORT", f"{len(imported)} Zeilen"); st.rerun()
+
+elif nav.startswith("12"):
+    lss = Path("core/lss_book.py")
+    honest(f"Codex liest echte Repo-Dateien. core/lss_book.py vorhanden: {'JA' if lss.exists() else 'NEIN'} - wird nicht erfunden.")
+    docs = repo_files({'.md', '.txt'})
+    q = st.text_input("Codex-Volltextsuche in MD/TXT")
+    hits = []
+    for p in docs:
+        try:
+            text = p.read_text(encoding='utf-8', errors='ignore')
+        except Exception:
+            continue
+        if not q or q.lower() in text.lower() or q.lower() in str(p).lower():
+            hits.append(str(p))
+    st.write(f"Treffer/Dateien: {len(hits)} von {len(docs)}")
+    if hits:
+        pick = st.selectbox("Codex-Datei", hits)
+        st.markdown(Path(pick).read_text(encoding='utf-8', errors='ignore')[:20000])
+
+elif nav.startswith("13"):
+    honest("Session-Vault mit SHA256-Siegel. KEINE Verschluesselung, KEIN sicherer Tresor, keine Passwoerter ablegen. Export enthaelt nur Siegel.")
+    with st.form("vault_form"):
+        title = st.text_input("Titel"); content = st.text_area("Inhalt (Session)")
+        if st.form_submit_button("Versiegelt ablegen") and title.strip():
+            ts = now_iso(); seal = sha(f"{title}|{content}|{ts}")
+            st.session_state.vault.append({"titel": title.strip(), "inhalt": content, "ts": ts, "siegel": seal})
+            log("VAULT", f"{title.strip()} Siegel {seal[:12]}"); st.rerun()
+    for i, e in enumerate(st.session_state.vault):
+        with st.expander(f"{e['titel']} - {e['ts']} - Siegel {e['siegel'][:16]}..."):
+            if st.checkbox("Inhalt anzeigen", key=f"vault_show_{i}"):
+                st.write(e["inhalt"]); st.code(e["siegel"])
+            if st.button("Eintrag loeschen", key=f"vault_del_{i}"):
+                st.session_state.vault.pop(i); log("VAULT-DELETE", e["titel"]); st.rerun()
+    seals = [{k: e[k] for k in ("titel", "ts", "siegel")} for e in st.session_state.vault]
+    st.download_button("Vault-Siegel JSON (ohne Inhalte)", json.dumps(seals, indent=2), file_name="vault-siegel.json")
+
+elif nav.startswith("14"):
+    honest("Echter Prompt-Generator. Optionaler Backend-Call zeigt die echte Antwort oder den echten Fehler - kein simuliertes DeepSeek.")
+    goal = st.text_area("Ziel", "Analysiere dieses System und nenne konkrete naechste Schritte.")
+    context = st.text_area("Kontext", "CENTER Cockpit, 23 Punkte, ehrlicher Status statt Fake-Live.")
+    depth = st.select_slider("Tiefe", ["kurz", "mittel", "tief", "forensisch"], value="tief")
+    fmt = st.selectbox("Ausgabeformat", ["Checkliste", "Tabelle", "Entscheidungsvorlage", "Code-Plan"])
+    prompt = (f"Du bist ein praeziser Analyse-Booster. Tiefe: {depth}. Format: {fmt}.\n\n"
+              f"ZIEL:\n{goal}\n\nKONTEXT:\n{context}\n\nREGELN:\n1. Trenne Fakt, Annahme und offene Frage.\n"
+              "2. Keine erfundenen Zahlen, Links oder Live-Status.\n3. Nenne Risiken und Verifikation.\n"
+              "4. Ende mit: NAECHSTER SCHRITT (genau einer).")
+    st.code(prompt); st.code(f"Prompt-SHA256: {sha(prompt)}")
+    st.download_button("Booster-Prompt TXT", prompt, file_name="deepseek-booster-prompt.txt")
+    if st.button("Optional ans Backend senden (POST /api/chat)"):
+        res = backend_call("POST", "/api/chat", {"message": prompt}, timeout=25); show_result(res); log("DEEPSEEK-BOOSTER", f"Backend {res['status']}")
+
+elif nav.startswith("15"):
+    honest("Session-Abstimmung ohne Identitaetspruefung. Ergebnis gilt nur hier und wird in der Chronik verkettet.")
+    with st.form("council_form"):
+        title = st.text_input("Neuer Council-Antrag")
+        if st.form_submit_button("Antrag stellen") and title.strip():
+            st.session_state.council.append({"titel": title.strip(), "ja": 0, "nein": 0, "enthaltung": 0, "offen": True}); log("COUNCIL-ANTRAG", title.strip()); st.rerun()
+    for i, p in enumerate(st.session_state.council):
+        st.subheader(p["titel"] + (" (offen)" if p["offen"] else " (geschlossen)"))
+        c1, c2, c3 = st.columns(3); c1.metric("Ja", p["ja"]); c2.metric("Nein", p["nein"]); c3.metric("Enthaltung", p["enthaltung"])
+        if p["offen"]:
+            b1, b2, b3, b4 = st.columns(4)
+            if b1.button("Ja", key=f"c_ja_{i}"):
+                p["ja"] += 1; log("COUNCIL", f"{p['titel']} JA"); st.rerun()
+            if b2.button("Nein", key=f"c_nein_{i}"):
+                p["nein"] += 1; log("COUNCIL", f"{p['titel']} NEIN"); st.rerun()
+            if b3.button("Enthaltung", key=f"c_ent_{i}"):
+                p["enthaltung"] += 1; log("COUNCIL", f"{p['titel']} ENTHALTUNG"); st.rerun()
+            if b4.button("Schliessen", key=f"c_close_{i}"):
+                p["offen"] = False; log("COUNCIL-CLOSE", p["titel"]); st.rerun()
+
+elif nav.startswith("16"):
+    honest("WORM hier = append-only Zeithash-Kette in der Session mit echter Nachrechnung. Kein externer WORM-Speicher behauptet.")
+    ok, msg = verify_chain(st.session_state.chain)
+    st.success(msg) if ok else st.error(msg)
+    st.dataframe(st.session_state.chain, use_container_width=True)
+    if st.button("Manipulationstest auf Kopie (Original bleibt unveraendert)"):
+        import copy
+        test = copy.deepcopy(st.session_state.chain)
+        if len(test) > 1:
+            test[1]["msg"] += " MANIPULIERT"
+        tok, tmsg = verify_chain(test)
+        st.error(f"Erwartet fehlgeschlagen: {tmsg}") if not tok else st.warning("Testkette zu kurz.")
+    st.download_button("Audit-Kette JSON", json.dumps(st.session_state.chain, indent=2), file_name="worm-audit-kette.json")
+
+elif nav.startswith("17"):
+    honest("Jeder Eintrag: Zeitstempel + Prev-Hash -> SHA256. Reihenfolge ist nachrechenbar (siehe WORM-Audit).")
+    kinds = sorted({b["kind"] for b in st.session_state.chain})
+    filt = st.multiselect("Art filtern", kinds, default=kinds)
+    rows = [b for b in st.session_state.chain if b["kind"] in filt]
+    st.dataframe(rows, use_container_width=True)
+    note = st.text_input("Chronik-Notiz hinzufuegen")
+    if st.button("Notiz mit Zeithash stempeln") and note.strip():
+        log("NOTIZ", note.strip()); st.rerun()
+    st.download_button("Chronik CSV", csv_bytes(st.session_state.chain, ["idx", "ts", "kind", "msg", "prev", "hash"]), file_name="chronik.csv")
+    st.download_button("Chronik JSON", json.dumps(st.session_state.chain, indent=2), file_name="chronik.json")
+
+elif nav.startswith("18"):
+    honest("Nur lokales Register in der Session. Es wird nichts gesendet, nichts angegriffen, keine E-Mail ausgeloest.")
+    with st.form("feind_form"):
+        name = st.text_input("Name / Bezeichnung"); grund = st.text_area("Grund / Beobachtung")
+        risiko = st.select_slider("Risiko (Einschaetzung)", ["niedrig", "mittel", "hoch", "kritisch"], value="mittel")
+        status = st.selectbox("Status", ["beobachten", "klaeren", "geschlossen"])
+        if st.form_submit_button("Lokal eintragen") and name.strip():
+            st.session_state.feinde.append({"name": name.strip(), "grund": grund, "risiko": risiko, "status": status, "ts": now_iso()})
+            log("FEINDREGISTER", f"Lokal eingetragen: {name.strip()}"); st.rerun()
+    q = st.text_input("Register suchen")
+    rows = [f for f in st.session_state.feinde if q.lower() in json.dumps(f).lower()]
+    st.dataframe(rows, use_container_width=True)
+    if st.session_state.feinde:
+        pick = st.selectbox("Eintrag loeschen", [f["name"] for f in st.session_state.feinde])
+        if st.button("Gewaehlen Eintrag loeschen"):
+            st.session_state.feinde = [f for f in st.session_state.feinde if f["name"] != pick]; log("FEINDREGISTER-DELETE", pick); st.rerun()
+    st.download_button("Feindregister CSV (lokal)", csv_bytes(st.session_state.feinde, ["name", "grund", "risiko", "status", "ts"]), file_name="feindregister-lokal.csv")
+
+elif nav.startswith("19"):
+    honest("79 Python / 41 JavaScript = System-Inventar-Vorgabe (Thomas), KEINE Live-Messung. Darunter echte Repo-Zaehlung und echte Session-Werte.")
+    c1, c2 = st.columns(2); c1.metric("Python-Module (Inventar)", 79); c2.metric("JavaScript-Module (Inventar)", 41)
+    files = repo_files()
+    counts = Counter(p.suffix.lower() for p in files)
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Repo-Dateien (Scan)", len(files)); c2.metric(".py im Repo (Scan)", counts.get('.py', 0))
+    c3.metric(".js/.jsx/.ts im Repo", counts.get('.js', 0)+counts.get('.jsx', 0)+counts.get('.ts', 0)+counts.get('.tsx', 0))
+    c4.metric(".html im Repo", counts.get('.html', 0))
+    uptime = int(time.time() - st.session_state.started)
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Session-Uptime", f"{uptime} s"); c2.metric("Zeithash-Bloecke", len(st.session_state.chain))
+    c3.metric("Letzte Backend-Latenz", f"{st.session_state.last_latency_ms} ms" if st.session_state.last_latency_ms is not None else "nicht gemessen")
+    if st.button("Messpunkt aufnehmen"):
+        st.session_state.samples.append({"ts": now_iso(), "uptime_s": uptime, "bloecke": len(st.session_state.chain), "latenz_ms": st.session_state.last_latency_ms or 0})
+        log("METRIK", f"Uptime {uptime}s Bloecke {len(st.session_state.chain)}")
+    if st.session_state.samples:
+        st.dataframe(st.session_state.samples, use_container_width=True)
+        st.line_chart(st.session_state.samples, x="ts", y=["uptime_s", "bloecke", "latenz_ms"])
+
+elif nav.startswith("20"):
+    honest("Verifizierte Peers aus dieser App: 0. Kein Swarm verbunden, solange kein Backend Peers meldet.")
+    c1, c2 = st.columns(2); c1.metric("Verifizierte Peers", 0); c2.metric("Swarm-Status", "NICHT VERBUNDEN")
+    st.graphviz_chart('digraph { rankdir=LR; "CENTER (diese App)" -> "Backend (HTTP)"; "CENTER (diese App)" -> "Peers: 0 verifiziert" [style=dashed, label="keine Verbindung"]; }')
+    if st.button("Backend fragen, ob es Peers meldet (/health)"):
+        res = backend_call("GET", "/health"); show_result(res); log("PEER-SWARM", f"Health {res['status']} - keine Peer-Liste behauptet")
+
+elif nav.startswith("21"):
+    honest("Wirkt nur in dieser Session: blockiert Backend-Aufrufe dieser App. Kein systemweiter Not-Aus.")
+    st.metric("Kill-Switch", "AKTIV" if st.session_state.kill else "AUS")
+    confirm = st.checkbox("Ich bestaetige die Umschaltung")
+    if not st.session_state.kill and st.button("KILL-SWITCH AKTIVIEREN", disabled=not confirm):
+        st.session_state.kill = True; log("KILL-SWITCH", "Aktiviert - Backend-Aufrufe blockiert"); st.rerun()
+    if st.session_state.kill and st.button("Kill-Switch deaktivieren", disabled=not confirm):
+        st.session_state.kill = False; log("KILL-SWITCH", "Deaktiviert"); st.rerun()
+
+elif nav.startswith("22"):
+    honest("Export der Session. Vault-Inhalte werden bewusst NICHT exportiert, nur ihre Siegel.")
+    export = {
+        "exportiert": now_iso(), "nav_punkte": NAV, "backend": st.session_state.backend_base,
+        "kill_switch": st.session_state.kill, "zeithash_kette": st.session_state.chain,
+        "entitaeten": st.session_state.entities, "council": st.session_state.council,
+        "rat": st.session_state.rat_history, "feindregister_lokal": st.session_state.feinde,
+        "vault_siegel": [{k: e[k] for k in ("titel", "ts", "siegel")} for e in st.session_state.vault],
+        "metriken_inventar": {"python": 79, "javascript": 41, "quelle": "Inventar-Vorgabe, keine Live-Messung"},
     }
+    data = json.dumps(export, indent=2, ensure_ascii=False)
+    st.code(f"Export-SHA256: {sha(data)}\nBytes: {len(data.encode())}")
+    st.download_button("CENTER Export JSON", data, file_name="center-export.json")
+    st.download_button("Chronik CSV", csv_bytes(st.session_state.chain, ["idx", "ts", "kind", "msg", "prev", "hash"]), file_name="chronik.csv")
+    st.download_button("Entitaeten CSV", csv_bytes(st.session_state.entities, ["name", "kategorie", "rolle", "status"]), file_name="entitaeten.csv")
+    with st.expander("Export-Vorschau"):
+        st.code(data[:8000], language="json")
 
-    st.subheader("📦 Export-Vorschau")
-    st.json(export_payload)
+elif nav.startswith("23"):
+    honest("Matrix der 23 Punkte: Was ist Werkzeug, was Status, was Theater - und wo Daten leben.")
+    matrix = [
+        ("01 Omni-Shooter Archiv", "Werkzeug", "Repo-Dateien", "Repo"),
+        ("02 Rat Abstimmung", "Werkzeug", "Eingabe", "Session"),
+        ("03 Neuro-Core Status", "Status", "HTTP /health", "keine"),
+        ("04 DNA Hash-Check", "Werkzeug", "Eingabe/Datei", "keine"),
+        ("05 ColorSphere", "Werkzeug", "Farbe/Seed", "Export CSS"),
+        ("06 Rule 30", "Werkzeug", "Berechnung", "Export TXT"),
+        ("07 eBPF Theater", "Theater", "Simulation", "keine"),
+        ("08 Browser-Links", "Werkzeug", "URLs", "keine"),
+        ("09 API-Status", "Status", "HTTP-Requests", "Session"),
+        ("10 Graph", "Werkzeug", "Eingabe", "Session/DOT"),
+        ("11 Entitaeten", "Werkzeug", "Register/CSV", "Session/CSV"),
+        ("12 Codex", "Werkzeug", "Repo MD/TXT", "Repo"),
+        ("13 Vault", "Werkzeug", "Notizen+Siegel", "Session"),
+        ("14 DeepSeek Booster", "Werkzeug", "Prompt-Generator", "Export/Backend optional"),
+        ("15 Council Abstimmung", "Werkzeug", "Eingabe", "Session"),
+        ("16 WORM-Audit", "Werkzeug", "Zeithash-Kette", "Session/JSON"),
+        ("17 Chronik", "Werkzeug", "Zeithash-Kette", "Session/CSV"),
+        ("18 Feindregister", "Werkzeug lokal", "Eingabe", "Session/CSV"),
+        ("19 Live-Metriken 79/41", "Status ehrlich", "Inventar+Scan+Session", "Session"),
+        ("20 Peer-Swarm Status", "Status", "0 verifiziert", "keine"),
+        ("21 Kill-Switch", "Werkzeug", "Session-Flag", "Session"),
+        ("22 Export", "Werkzeug", "Session", "JSON/CSV"),
+        ("23 Architektur-Matrix", "Status", "Diese Tabelle", "keine"),
+    ]
+    st.dataframe([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], use_container_width=True)
+    st.code("flowchart LR\n  U[Thomas] --> C[CENTER Streamlit 23 Punkte]\n  C --> R[Repo-Archiv/Codex]\n  C --> S[Session: Rat/Council/Vault/Register]\n  C --> Z[Zeithash-Kette Chronik/WORM]\n  C -. HTTP Status .-> B[Backend Render]\n  C -. 0 Peers .-> P[Peer-Swarm nicht verbunden]", language="text")
+    st.download_button("Matrix CSV", csv_bytes([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], ["punkt", "typ", "quelle", "persistenz"]), file_name="architektur-matrix.csv")
 
-    st.divider()
-
-    c1, c2 = st.columns(2)
-
-    with c1:
-        st.download_button(
-            "📥 Vollständiges JSON-Backup",
-            json.dumps(export_payload, indent=2, ensure_ascii=False),
-            f"yggdrasil_export_{int(time.time())}.json",
-            "application/json",
-            use_container_width=True,
-            key="export_json"
-        )
-
-    with c2:
-        df_chronik = pd.DataFrame(st.session_state.chronik)
-        st.download_button(
-            "📥 Chronik als CSV",
-            df_chronik.to_csv(index=False),
-            f"chronik_{int(time.time())}.csv",
-            "text/csv",
-            use_container_width=True,
-            key="export_csv"
-        )
-
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 31: PANEL — ARCHITEKTUR-MATRIX
-# ─────────────────────────────────────────────────────────────────────────────
-elif nav == "🧬 Architektur-Matrix":
-    st.markdown('<div class="main-header">🧬 SYSTEM ARCHITEKTUR 🧬</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Die vollständige Topologie der Matrix</div>', unsafe_allow_html=True)
-
-    with st.expander("4x4 Council & Ring Ω", expanded=True):
-        code1 = """
-flowchart TB
-    APEX((Sovereign Apex)) <==> BOOK100["BUCH 100"]
-    APEX --> UI["Streamlit Cockpit"]
-    UI --> API["FastAPI Backend"]
-    API --> GUARD{"Krisler Guard"}
-    GUARD -->|ALLOW| REG["Registry Engine"]
-    GUARD -.->|BLOCK| FAIL["FAIL-CLOSED"]
-    REG --> WORM[(WORM Ledger)]
-    EBPF["eBPF KrakenGuard"] --> WORM
-    style APEX fill:#39FF14,color:#000
-    style WORM fill:#00ff00,color:#000
-    style FAIL fill:#ff0000,color:#fff
-    """
-        render_mermaid(code1, height=450)
-
-    with st.expander("Feindregister & Isolation Flow"):
-        code2 = """
-flowchart LR
-    PKT["Ingress Packet"] --> GUARD{"Krisler Guard"}
-    GUARD -->|matched Grummel-ID| ISOLATE["DROP_AND_ISOLATE"]
-    GUARD -->|clean| WORM[(WORM)]
-    ISOLATE --> REGISTRY["Feindregister Update"]
-    REGISTRY --> KILL{"Kill-Switch Trigger?"}
-    KILL -->|yes| TOTAL["TOTAL ISOLATION"]
-    KILL -->|no| ALERT["ALERT Log"]
-    style ISOLATE fill:#ff0000,color:#fff
-    style TOTAL fill:#ff00ff,color:#000
-    """
-        render_mermaid(code2, height=350)
-
-    with st.expander("L.S.S. Neuro-Core Pipeline"):
-        code3 = """
-flowchart LR
-    IN["Input"] --> SENSOR["10 Ohren"]
-    SENSOR --> PERSP["44 Perspektiven"]
-    PERSP --> BIO["Polyvagal"]
-    BIO --> KORTEX["Kortex"]
-    KORTEX --> WUS["Wusulum"]
-    WUS --> FOUC["Foucault"]
-    FOUC --> ADV["Advokatus"]
-    ADV --> XJ["XJustiz"]
-    XJ --> WORM2[(WORM)]
-    style WORM2 fill:#00ff00,color:#000
-    style ADV fill:#ff00ff,color:#fff
-    """
-        render_mermaid(code3, height=350)
-
-# ... deine bisherigen drei Expander (4x4 Council, Feindregister, L.S.S. Pipeline) ...
-
-    # NEUER EXPANDER (Füge das hier ein):
-    with st.expander("🧬 Full System Architecture (Rings, PBFT, WORM, X3D)"):
-        code_full = """
-flowchart TD
-    classDef operator fill:#000000,stroke:#00FFCC,stroke-width:3px,color:#00FFCC;
-    classDef frontend fill:#0a192f,stroke:#00BFFF,stroke-width:2px,color:#FFF;
-    classDef backend fill:#2b1400,stroke:#FF8C00,stroke-width:3px,color:#FFF;
-    classDef guard fill:#2b0909,stroke:#FF0000,stroke-width:4px,color:#FF5555;
-    classDef pbft fill:#1f1135,stroke:#FF007F,stroke-width:2px,color:#FF85B3;
-    classDef merkle fill:#001f3f,stroke:#27e4ff,stroke-width:2px,color:#27e4ff;
-    classDef avatar fill:#111111,stroke:#9D4EDD,stroke-width:2px,color:#E0AAFF;
-    classDef worm fill:#001a00,stroke:#00FF00,stroke-width:3px,color:#00FF00;
-    classDef x3d fill:#082014,stroke:#38B000,stroke-width:2px,color:#70E000;
-    classDef hud fill:#0a192f,stroke:#00F5D4,stroke-width:2px,color:#00F5D4;
-    classDef lore fill:#1b1b1b,stroke:#FFD700,stroke-width:2px,color:#FFF;
-    classDef ring0 fill:#1a1c29,stroke:#FFD700,stroke-width:2px,color:#FFF;
-    classDef ring1 fill:#0a192f,stroke:#00F5D4,stroke-width:2px,color:#00F5D4;
-    classDef ring2 fill:#1f1135,stroke:#FF007F,stroke-width:2px,color:#FF85B3;
-    classDef ring3 fill:#082014,stroke:#38B000,stroke-width:2px,color:#70E000;
-    classDef ring4 fill:#1b1b1b,stroke:#9D4EDD,stroke-width:2px,color:#E0AAFF;
-    classDef ring5 fill:#1a0000,stroke:#FF0000,stroke-width:3px,color:#FFF;
-    classDef reserve fill:#111111,stroke:#555555,stroke-width:1px,color:#888888;
-    classDef hades fill:#2b0909,stroke:#FF4500,stroke-width:2px,color:#FF8C00;
-
-    Op(("Thomas König Prime Operator")):::operator
-    Op -->|"Prompt"| Streamlit["Streamlit Cockpit (Frontend)"]:::frontend
-    Streamlit <-->|"POST /genesis"| API["FastAPI Render Engine"]:::backend
-    API --> Krisler{"Krisler 2.1 Guard"}:::guard
-
-    Krisler -->|"ALLOW"| Registry[("B6-Core Registry 107 Books")]:::backend
-    Krisler -.->|"BLOCK"| FailClosed["Fail-Closed High Risk"]:::guard
-
-    subgraph Ring0 ["RING 0 CORE KERNEL"]
-        direction TB
-        B1["0001 Genesis Root"]:::ring0
-        B2["0002 Black King Royal"]:::ring0
-        B4["0004 Core Shield"]:::ring0
-        B10["0010 Black Cobra Omega"]:::ring0
-        B59["0059 Aragon Ultima Ratio"]:::ring0
-        B68["0068 Sovereign Apex"]:::ring0
-    end
-
-    subgraph Ring1 ["RING 1 JUSTICE"]
-        direction TB
-        B7["0007 Fortress Justice"]:::ring1
-        B12["0012 Akte Koenig"]:::ring1
-        B36["0036 Foucault KI"]:::ring1
-        B40["0040 Black Arsenal LLM"]:::ring1
-    end
-
-    subgraph Ring234 ["RING 2 3 4 WORM NEURO SPEZIAL"]
-        direction TB
-        B8["0008 Omni Neuro"]:::ring3
-        B17["0017 Yggdrasil WORM"]:::ring2
-        B23["0023 Mettwurst Epos"]:::ring4
-        B29["0029 Hades and Kerberus"]:::hades
-        B53["0053 OMNI WORM Hub"]:::ring2
-    end
-
-    subgraph Ring5 ["RING 5 APEX"]
-        direction TB
-        B61["0061 Tensor Faltung Alpha"]:::ring5
-        B66["0066 Finale Synthese"]:::ring5
-        B67["0067 Ereignishorizont"]:::ring5
-    end
-
-    subgraph Reserve ["RESERVE 69-99"]
-        direction TB
-        R69["0069 White Dragon"]:::reserve
-        R99["0099 Black Six Ult"]:::reserve
-    end
-
-    Registry --> Ring0
-    Registry --> Ring1
-    Registry --> Ring234
-    Registry --> Ring5
-    Registry --> Reserve
-
-    subgraph PBFTMod ["PBFT Cluster"]
-        direction TB
-        PBFTKernel["PBFTCluster.ts"]:::pbft
-        PBFTBus["EventBus.ts"]:::pbft
-        PBFTSvg["PBFTClusterSvgAnimation.tsx"]:::pbft
-        PBFTKernel --> PBFTBus --> PBFTSvg
-    end
-
-    subgraph MerkleMod ["Merkle Tree"]
-        direction TB
-        MerkleCore["MerkleTree.ts"]:::merkle
-        MerkleSvg["MerkleSvg.tsx"]:::merkle
-        MerkleCore --> MerkleSvg
-    end
-
-    subgraph AvatarMod ["Operator Avatar"]
-        direction TB
-        OpModel["operator.ts"]:::avatar
-        OpUI["OperatorAvatar.tsx"]:::avatar
-        OpModel --> OpUI
-    end
-
-    subgraph WormX3DMod ["WORM Tresor 3D"]
-        direction TB
-        WormCore["WormTresor.ts"]:::worm
-        X3DScene["WormTresor.x3d"]:::x3d
-        Heatmap3D["EBPFHeatmap.x3d"]:::x3d
-        WormCore --> X3DScene
-        WormCore --> Heatmap3D
-    end
-
-    subgraph HUDLore ["HUD and LORE"]
-        direction TB
-        HUDPanel["HUD.tsx"]:::hud
-        LorePanel["LorePanel.tsx"]:::lore
-        AragonConsole["AragonConsole.tsx"]:::lore
-        HUDPanel --> LorePanel --> AragonConsole
-    end
-
-    Registry -->|"load PBFT"| PBFTKernel
-    Registry -->|"load Merkle"| MerkleCore
-    Registry -->|"load Avatar"| OpModel
-    Registry -->|"load WORM+X3D"| WormCore
-    Registry -->|"load HUD+LORE"| HUDPanel
-
-    API -->|"GENESIS_FLOW"| PBFTKernel
-    PBFTKernel -->|"CONSENSUS"| MerkleCore
-    MerkleCore -->|"ROOT_HASH"| WormCore
-    WormCore -->|"SEAL"| HUDPanel
-
-    Registry -->|"Buch-Daten"| DNA{{"DNA Tensor 0-9"}}:::backend
-    DNA --> Hasher["SHA3-512 Hasher"]:::worm
-    Hasher --> MasterSeal[("MASTER SEAL")]:::worm
-    MasterSeal --> WORM[("WORM Ledger")]:::worm
-
-    WORM ==>|"Ledger-Proof"| API
-    HUDPanel -->|"EVENTS"| Streamlit
-    Streamlit ==>|"UI + STORY"| Op
-    OpModel -->|"IDENTITY"| HUDPanel
-    AragonConsole -->|"ROOTKEEPER"| HUDPanel
-    Heatmap3D -->|"KERNEL TRACE"| HUDPanel
-    X3DScene -->|"VISUAL SEAL"| HUDPanel
-    """
-        render_mermaid(code_full, height=900)
-# ═══════════════════════════════════════════════════════════════════════════════
-# ENDE DER APP.PY
-# ═══════════════════════════════════════════════════════════════════════════════
+st.caption("CENTER - ehrlich statt Fake-Live - Zeithash-Kopf: " + st.session_state.chain[-1]["hash"][:24] + "...")
