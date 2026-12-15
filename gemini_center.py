@@ -242,8 +242,8 @@ def extract_grounding(payload):
 def _grounding_note(grounding, requested, fallback=False, api_fehler=None):
     if fallback:
         return (
-            "Fallback ohne Google-Search-Grounding: Die API hat das "
-            f"Grounding-Tool abgelehnt ({api_fehler}). Diese Antwort ist "
+            "Fallback ohne Google-Search-Grounding: Der "
+            f"Grounding-Versuch fehlgeschlagen ({api_fehler}). Diese Antwort ist "
             "nicht web-geprueft."
         )
     if not requested:
@@ -264,13 +264,13 @@ def _grounding_note(grounding, requested, fallback=False, api_fehler=None):
 
 def _looks_like_grounding_unsupported(status, fehler):
     """Nur bei klaren Tool-/Grounding-Ablehnungen (HTTP 400) fallbacken."""
-    if status != 400 or not fehler:
+if status not in (400, 403, 429) or not fehler:
         return False
     low = str(fehler).lower()
     markers = (
         "google_search", "google search", "grounding", "tool",
         "not supported", "unsupported", "unknown name",
-        "unknown field", "invalid json payload",
+        "unknown field", "invalid json payload", "quota", "resource_exhausted",
     )
     return any(marker in low for marker in markers)
 
