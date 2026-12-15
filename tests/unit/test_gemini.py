@@ -299,6 +299,32 @@ class TestDatenschutzGate(unittest.TestCase):
                       check_datenschutz_gate("Brief an Musterfrau", extra_namen=["Musterfrau"]))
         self.assertEqual(gate_namen_aus_secrets(secrets={"DATENSCHUTZ_NAMEN": "A, B"}), ["A", "B"])
 
+    def test_behoerden_kuerzel_blockiert(self):
+        for text in ("Was sagt die StA dazu?",
+                     "Termin beim OLG Musterstadt",
+                     "Schreiben der Staatsanwaltschaft erhalten",
+                     "Beschluss des Bundesverfassungsgerichts",
+                     "Klage vor dem LG Musterstadt",
+                     "Verfahren am AG Musterstadt",
+                     "Bescheid vom FA Musterstadt",
+                     "Post vom Finanzamt Musterstadt",
+                     "Meldung ans Polizeipräsidium Musterstadt"):
+            self.assertIn("Behoerde", check_datenschutz_gate(text), text)
+
+    def test_mehrdeutige_kuerzel_ohne_kontext_gehen_durch(self):
+        self.assertEqual(
+            check_datenschutz_gate("Was macht ein Finanzamt allgemein?"), [])
+        self.assertEqual(
+            check_datenschutz_gate("Erklaere den Unterschied zwischen "
+                                   "einer GmbH und einer AG."), [])
+
+    def test_herr_frau_name_blockiert(self):
+        for text in ("Brief an Herrn Beispielname schreiben",
+                     "Frau Musterfrau-Doppel hat angerufen",
+                     "Antwort von Herr Dr. Beispielname",
+                     "Rueckmeldung von Frau von Beispielname"):
+            self.assertIn("Personenname", check_datenschutz_gate(text), text)
+
     def test_langes_dokument_blockiert(self):
         self.assertIn("Originaldokument", check_datenschutz_gate("x" * 2001))
         self.assertIn("Originaldokument",

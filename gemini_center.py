@@ -69,6 +69,37 @@ _GATE_MUSTER = [
         r"Betreff:|Anlage:|Originaldokument)", re.I)),
     ("Kontaktdaten", re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b")),
     ("Kontaktdaten", re.compile(r"\bDE\d{2}(?:\s?\d{4}){4}\s?\d{2}\b")),
+    # Behoerden (Stahlfurt B-01..B-13): eindeutige Kuerzel und
+    # Langformen als eigenstaendiges Wort, schreibungsgenau (kein
+    # Fehlalarm auf Kleinschreibung/allgemeine Woerter).
+    ("Behoerde", re.compile(
+        r"\b(?:GStA|StA|OLG|BVerfG|BGH|BVerwG|OVG|VG|LSG|SG|ArbG|LAG)\b")),
+    ("Behoerde", re.compile(
+        r"\b(?:Generalstaatsanwaltschaft|Staatsanwaltschaft|"
+        r"Oberlandesgericht|Landgericht|Amtsgericht|"
+        r"Bundesverfassungsgericht|Bundesgerichtshof|"
+        r"Bundesverwaltungsgericht|Oberverwaltungsgericht|"
+        r"Verwaltungsgericht|Landessozialgericht|Sozialgericht|"
+        r"Arbeitsgericht|Landesarbeitsgericht|Polizeipraesidium|"
+        r"Polizeipräsidium)(?:e?s)?\b")),
+    # Mehrdeutige Kuerzel (AG/LG/FA) und Finanzamt nur mit Kontext:
+    # Ortsname (grossgeschrieben), Zahl oder Aktenzeichen-Naehe.
+    # So blockiert z. B. eine Firmen-AG oder ein allgemeines
+    # "Was macht ein Finanzamt?" nicht.
+    ("Behoerde", re.compile(
+        r"\b(?:AG|LG|FA)\s+(?:[A-ZÄÖÜ][a-zäöüß]+|\d|[IVX]+\b)")),
+    ("Behoerde", re.compile(
+        r"\b(?:AG|LG|FA)\b[^.\n]{0,30}\b\d{1,4}\s?(?:Js|O\s?Js|BvR|"
+        r"StR|ZR|AR|Ss|Ws|KLS|Ns|Cs)\s?\d{1,6}/\d{2,4}\b")),
+    ("Behoerde", re.compile(
+        r"\bFinanzamt\s+(?:[A-ZÄÖÜ][a-zäöüß]+|\d)")),
+    # Personennamen in Anredeform: Herr/Frau/Herrn + Nachname
+    # (auch Herr Dr. X, Frau X-Y, Herr von X). Keine echten Namen
+    # im Code; private Liste bleibt DATENSCHUTZ_NAMEN-Secret.
+    ("Personenname", re.compile(
+        r"\b(?:Herr|Herrn|Frau)\s+(?:(?:Dr|Prof)\.?\s+)?"
+        r"(?:von\s+|van\s+|de\s+)?"
+        r"[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?\b")),
 ]
 
 GATE_MAX_ZEICHEN = 2000
@@ -513,7 +544,8 @@ def render_gemini(st, log_fn=None, honest_fn=None):
                 "Key nur im Header aus Streamlit Secrets. Prompt mit "
                 "echter Berlin-Zeit; Google-Search-Grounding nur dann "
                 "als geprueft ausgewiesen, wenn Quellen zurueckkommen. "
-                "Datenschutz-Gate aktiv: Gesundheitsdaten, Namen, "
+                "Datenschutz-Gate aktiv: Gesundheitsdaten, Namen "
+                "(Herr/Frau + Nachname), Behoerden (StA, OLG usw.), "
                 "Aktenzeichen und Originaldokumente werden vor jedem "
                 "Call blockiert (Stahlfurt-Anonymisierer B-01..B-13, 001..034)."
             )
