@@ -9,6 +9,7 @@ import json
 import sys
 import unittest
 import urllib.error
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -17,10 +18,14 @@ from gemini_center import (
     GEMINI_MODEL,
     build_gemini_request,
     call_gemini,
+    current_berlin_stamp,
     extract_api_error,
+    extract_grounding,
     get_api_key,
     parse_gemini_response,
 )
+
+FIXED_NOW = datetime(2026, 12, 15, 15, 17, 0, tzinfo=timezone.utc)
 
 
 class RaisingSecrets:
@@ -37,36 +42,60 @@ class TestGetApiKey(unittest.TestCase):
     def test_secrets_wirft_faellt_auf_env_zurueck(self):
         self.assertIsNone(get_api_key(secrets=RaisingSecrets(), environ={}))
         self.assertEqual(
-            get_api_key(secrets=RaisingSecrets(), environ={"GOOGLE_API_KEY": "test-key"}),
+            get_api_key(secrets=RaisingSecrets(),
+                        environ={"GOOGLE_API_KEY": "test-key"}),
             "test-key",
         )
 
     def test_secrets_hat_vorrang(self):
         self.assertEqual(
-            get_api_key(secrets={"GOOGLE_API_KEY": "test-key"}, environ={"GOOGLE_API_KEY": "env-key"}),
+            get_api_key(secrets={"GOOGLE_API_KEY": "test-key"},
+                        environ={"GOOGLE_API_KEY": "env-key"}),
             "test-key",
         )
 
     def test_leerer_wert_zaehlt_als_fehlend(self):
-        self.assertIsNone(get_api_key(secrets={"GOOGLE_API_KEY": "  "}, environ={}))
+        self.assertIsNone(get_api_key(secrets={"GOOGLE_API_KEY": "  "},
+                                      environ={}))
 
 
-class TestBuildRequest(unittest.TestCase):
-    def test_url_und_header(self):
-        url, headers, payload = build_gemini_request("Hallo?", "test-key")
+class TestBerlinZeitUndGroundingRequest(unittest.TestCase):
+    def test_berlin_stamp_aus_utc(self):
+        stamp = current_berlin_stamp(now=FIXED_NOW)
+        self.assertIn("Dienstag, 15.12.2026 16:17:00", stamp)
+        self.assertIn("Europe/Berlin", stamp)
+        self.assertIn("UTC+01:00", stamp)
+
+    def test_url_header_zeit_und_google_search_tool(self):
+        url, headers, payload = build_gemini_request(
+            "Hallo?", "test-key", now=FIXED_NOW)
         self.assertEqual(
             url,
-            f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent",
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{GEMINI_MODEL}:generateContent",
         )
         self.assertEqual(headers["x-goog-api-key"], "test-key")
         self.assertNotIn("test-key", url)  # Key nie in der URL (Logs)
-        self.assertEqual(payload, {"contents": [{"parts": [{"text": "Hallo?"}]}]})
+        text = payload["contents"][0]["parts"][0]["text"]
+        self.assertIn("15.12.2026 16:17:00", text)
+        self.assertIn("Europe/Berlin", text)
+        self.assertIn("Hallo?", text)
+        self.assertEqual(payload["tools"], [{"google_search": {}}])
+        self.assertNotIn("test-key", json.dumps(payload))
+
+    def test_ohne_grounding_kein_tool_aber_zeit(self):
+        _url, _headers, payload = build_gemini_request(
+            "Hallo?", "test-key", use_google_search=False, now=FIXED_NOW)
+        self.assertNotIn("tools", payload)
+        self.assertIn("Europe/Berlin",
+                      payload["contents"][0]["parts"][0]["text"])
 
 
 class TestParseResponse(unittest.TestCase):
     def test_erfolg(self):
         payload = {"candidates": [{"finishReason": "STOP",
-                                   "content": {"parts": [{"text": "Antwort "}, {"text": "ok"}]}}]}
+                   "content": {"parts": [{"text": "Antwort "},
+                                          {"text": "ok"}]}}]}
         text, fehler = parse_gemini_response(payload)
         self.assertEqual(text, "Antwort ok")
         self.assertIsNone(fehler)
@@ -80,7 +109,8 @@ class TestParseResponse(unittest.TestCase):
         self.assertIn("API key not valid.", fehler)
 
     def test_blockiert_und_leer(self):
-        text, fehler = parse_gemini_response({"promptFeedback": {"blockReason": "SAFETY"}})
+        text, fehler = parse_gemini_response(
+            {"promptFeedback": {"blockReason": "SAFETY"}})
         self.assertIsNone(text)
         self.assertIn("SAFETY", fehler)
         text, fehler = parse_gemini_response({"candidates": []})
@@ -89,6 +119,31 @@ class TestParseResponse(unittest.TestCase):
 
     def test_extract_api_error_ohne_objekt(self):
         self.assertIn("Unbekannter", extract_api_error(None))
+
+    def test_extract_grounding_quellen(self):
+        payload = {"candidates": [{
+            "content": {"parts": [{"text": "Aktuell."}]},
+            "groundingMetadata": {
+                "webSearchQueries": ["aktuell heute"],
+                "groundingChunks": [{"web": {
+                    "uri": "https://example.org/quelle",
+                    "title": "Beispielquelle",
+                }}],
+            },
+        }]}
+        grounding = extract_grounding(payload)
+        self.assertTrue(grounding["grounded"])
+        self.assertEqual(grounding["queries"], ["aktuell heute"])
+        self.assertEqual(grounding["sources"], [{
+            "title": "Beispielquelle",
+            "uri": "https://example.org/quelle",
+        }])
+
+    def test_extract_grounding_ohne_metadaten_ehrlich_false(self):
+        grounding = extract_grounding(
+            {"candidates": [{"content": {"parts": [{"text": "x"}]}}]})
+        self.assertFalse(grounding["grounded"])
+        self.assertEqual(grounding["sources"], [])
 
 
 class FakeResponse:
@@ -107,36 +162,107 @@ class FakeResponse:
 
 
 class TestCallGeminiOhneNetz(unittest.TestCase):
-    def test_erfolg_mit_fake_opener(self):
-        body = json.dumps({"candidates": [{"content": {"parts": [{"text": "Hallo Thomas"}]}}]})
+    def test_erfolg_mit_fake_opener_und_zeit(self):
+        body = json.dumps({"candidates": [
+            {"content": {"parts": [{"text": "Hallo Thomas"}]}}]})
         seen = {}
 
         def fake_opener(req, timeout=None):
             seen["url"] = req.full_url
             seen["header"] = req.headers.get("X-goog-api-key")
             seen["timeout"] = timeout
+            seen["payload"] = json.loads(req.data.decode("utf-8"))
             return FakeResponse(200, body)
 
-        result = call_gemini("Hallo?", "test-key", opener=fake_opener)
+        result = call_gemini("Hallo?", "test-key", opener=fake_opener,
+                             now=FIXED_NOW)
         self.assertTrue(result["ok"])
         self.assertEqual(result["status"], 200)
         self.assertEqual(result["text"], "Hallo Thomas")
         self.assertNotIn("test-key", seen["url"])
         self.assertEqual(seen["header"], "test-key")
         self.assertIsNotNone(seen["timeout"])
+        self.assertEqual(seen["payload"]["tools"],
+                         [{"google_search": {}}])
+        self.assertIn("15.12.2026 16:17:00", result["berlin_time"])
+        # Keine Grounding-Metadaten -> ehrlich nicht web-geprueft.
+        self.assertFalse(result["grounding"])
+        self.assertIn("keine Grounding-Metadaten",
+                      result["grounding_note"])
         self.assertNotIn("test-key", json.dumps(result))
 
-    def test_http_fehler_ehrlich(self):
-        body = json.dumps({"error": {"code": 403, "status": "PERMISSION_DENIED",
-                                     "message": "Key blocked."}})
+    def test_erfolg_mit_grounding_quellen(self):
+        body = json.dumps({"candidates": [{
+            "content": {"parts": [{"text": "Aktuell."}]},
+            "groundingMetadata": {
+                "webSearchQueries": ["heute aktuell"],
+                "groundingChunks": [{"web": {
+                    "uri": "https://example.org/a",
+                    "title": "Quelle A",
+                }}],
+            },
+        }]})
 
         def fake_opener(req, timeout=None):
-            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden", None,
+            return FakeResponse(200, body)
+
+        result = call_gemini("Was ist aktuell?", "test-key",
+                             opener=fake_opener, now=FIXED_NOW)
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["grounding"])
+        self.assertFalse(result["grounding_fallback"])
+        self.assertEqual(result["grounding_sources"][0]["title"],
+                         "Quelle A")
+        self.assertNotIn("test-key", json.dumps(result))
+
+    def test_grounding_abgelehnt_ehrlicher_fallback(self):
+        calls = []
+        error_body = json.dumps({"error": {
+            "code": 400, "status": "INVALID_ARGUMENT",
+            "message": "google_search tool is not supported for this model.",
+        }})
+        ok_body = json.dumps({"candidates": [
+            {"content": {"parts": [{"text": "Ohne Suche."}]}}]})
+
+        def fake_opener(req, timeout=None):
+            payload = json.loads(req.data.decode("utf-8"))
+            calls.append(payload)
+            if len(calls) == 1:
+                raise urllib.error.HTTPError(
+                    req.full_url, 400, "Bad Request", None,
+                    io.BytesIO(error_body.encode("utf-8")))
+            return FakeResponse(200, ok_body)
+
+        result = call_gemini("Aktuell?", "test-key", opener=fake_opener,
+                             now=FIXED_NOW)
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(calls), 2)
+        self.assertIn("tools", calls[0])
+        self.assertNotIn("tools", calls[1])
+        self.assertTrue(result["grounding_fallback"])
+        self.assertFalse(result["grounding"])
+        self.assertIn("Fallback ohne Google-Search-Grounding",
+                      result["grounding_note"])
+        self.assertIn("nicht web-geprueft", result["grounding_note"])
+        self.assertNotIn("test-key", json.dumps(result))
+
+    def test_http_fehler_ehrlich_kein_fallback_bei_403(self):
+        body = json.dumps({"error": {"code": 403,
+                                     "status": "PERMISSION_DENIED",
+                                     "message": "Key blocked."}})
+        calls = []
+
+        def fake_opener(req, timeout=None):
+            calls.append(req)
+            raise urllib.error.HTTPError(req.full_url, 403, "Forbidden",
+                                         None,
                                          io.BytesIO(body.encode("utf-8")))
 
-        result = call_gemini("Hallo?", "test-key", opener=fake_opener)
+        result = call_gemini("Hallo?", "test-key", opener=fake_opener,
+                             now=FIXED_NOW)
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], 403)
+        self.assertEqual(len(calls), 1)
         self.assertIn("PERMISSION_DENIED", result["fehler"])
         self.assertNotIn("test-key", json.dumps(result))
 
@@ -144,7 +270,8 @@ class TestCallGeminiOhneNetz(unittest.TestCase):
         def fake_opener(req, timeout=None):
             raise urllib.error.URLError("kein Netz")
 
-        result = call_gemini("Hallo?", "test-key", opener=fake_opener)
+        result = call_gemini("Hallo?", "test-key", opener=fake_opener,
+                             now=FIXED_NOW)
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], "FEHLER")
         self.assertIn("URLError", result["fehler"])
