@@ -52,7 +52,7 @@ h1,h2,h3{color:#00ff41!important;text-shadow:0 0 12px rgba(0,255,65,.55);letter-
 [data-testid="stMetric"]{border:1px solid #00ff41;background:#041007;padding:10px}
 .stButton button,.stDownloadButton button{border:1px solid #00ff41!important;color:#00ff41!important;background:#021207!important;font-weight:800}
 code{color:#8affc1!important}
-[data-testid="stMetricValue"]{color:#00ff41!important}[data-testid="stMetricLabel"],label,p,span{color:#c8ffd6!important}</style>
+[data-testid="stMetricValue"]{color:#00ff41!important}[data-testid="stMetricLabel"],label,p,span{color:#c8ffd6!important}input,textarea{color:#052e12!important;background:#eaffef!important}pre{background:#021207!important}[data-testid="stAlert"] p,[data-testid="stAlert"] span{color:#052e12!important}</style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
 
