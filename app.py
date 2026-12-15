@@ -24,6 +24,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from gemini_center import render_gemini
+from pin_gate import lock as pin_lock
+from pin_gate import pin_status, try_unlock, wait_seconds
 
 st.set_page_config(page_title="b6_sys Komponenten", layout="wide", initial_sidebar_state="expanded")
 
@@ -58,6 +60,48 @@ code{color:#8affc1!important}
 [data-testid="stMetricValue"]{color:#00ff41!important}[data-testid="stMetricLabel"],label,p,span{color:#c8ffd6!important}input,textarea{color:#052e12!important;background:#eaffef!important}pre{background:#021207!important}[data-testid="stAlert"] p,[data-testid="stAlert"] span{color:#052e12!important}</style>
 """
 st.markdown(CSS, unsafe_allow_html=True)
+
+
+def _center_secrets():
+    try:
+        return st.secrets
+    except Exception:
+        return None
+
+
+def render_pin_gate():
+    """PIN-Schloss vor allem anderen: ohne korrekte PIN nur diese
+    Seite, keine Navigation, keine Inhalte, kein Cybrraria-Zugriff.
+    PIN nur aus Streamlit Secret CENTER_PIN, nie im Code/Log."""
+    status = pin_status(st.session_state, secrets=_center_secrets())
+    if status == "offen":
+        return
+    st.markdown('<div class="center-header"><div class="t">CENTER</div>'
+                '<div class="s">PIN-Schloss - oeffentlich ja, vorerst '
+                'mit PIN.</div></div>', unsafe_allow_html=True)
+    if status == "fehlt":
+        st.error("CENTER_PIN ist nicht gesetzt. Bitte CENTER_PIN in "
+                 "Streamlit Secrets setzen (Format: CENTER_PIN = "
+                 "\"...\" mit geraden Anfuehrungszeichen), dann App "
+                 "neu starten. Bis dahin bleibt das CENTER zu.")
+        st.stop()
+    remaining = wait_seconds(st.session_state)
+    if remaining > 0:
+        st.warning("Zu viele Fehlversuche. Bitte %d Sekunden warten "
+                   "und dann erneut versuchen." % remaining)
+    entered = st.text_input("PIN", type="password", key="center_pin_input")
+    if st.button("🔓 Entsperren", key="center_pin_unlock"):
+        ok, msg = try_unlock(st.session_state, entered,
+                             secrets=_center_secrets())
+        if ok:
+            st.rerun()
+        st.error(msg)
+    st.caption("Kein Inhalt ohne PIN. Die PIN steht nur in den "
+               "Streamlit Secrets, nicht im Code.")
+    st.stop()
+
+
+render_pin_gate()
 
 
 def now_iso():
@@ -196,6 +240,9 @@ st.markdown(
 with st.sidebar:
     st.title("CENTER")
     st.caption("b6_sys-cockpit-quelle - main - app.py")
+    if st.button("🔒 Sperren", key="center_pin_lock"):
+        pin_lock(st.session_state)
+        st.rerun()
     st.markdown(f"**Zeithash-Kopf**\n\n`{head['hash'][:24]}...`\n\nBloecke: {len(st.session_state.chain)}")
     if st.button("Zeithash jetzt stempeln"):
         b = log("ZEITHASH", f"Manueller Zeitstempel {now_iso()}")
