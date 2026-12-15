@@ -262,7 +262,10 @@ elif nav.startswith("04"):
     c3.metric("GC-Anteil", f"{(seq.count('G')+seq.count('C'))/len(seq)*100:.1f}%" if seq else "-")
     st.code(f"SHA256(Eingabe exakt): {digest}\nSHA256(normalisiert): {sha(seq)}")
     if expected:
-        st.success("Hash stimmt ueberein.") if expected in (digest, sha(seq)) else st.error("Hash stimmt NICHT ueberein.")
+        if expected in (digest, sha(seq)):
+            st.success("Hash stimmt ueberein.")
+        else:
+            st.error("Hash stimmt NICHT ueberein.")
     if is_dna:
         comp = seq.translate(str.maketrans("ACGTN", "TGCAN"))
         st.code(f"Komplement: {comp}\nReverse-Komplement: {comp[::-1]}")
@@ -451,7 +454,10 @@ elif nav.startswith("15"):
 elif nav.startswith("16"):
     honest("WORM hier = append-only Zeithash-Kette in der Session mit echter Nachrechnung. Kein externer WORM-Speicher behauptet.")
     ok, msg = verify_chain(st.session_state.chain)
-    st.success(msg) if ok else st.error(msg)
+    if ok:
+        st.success(msg)
+    else:
+        st.error(msg)
     st.dataframe(st.session_state.chain, use_container_width=True)
     if st.button("Manipulationstest auf Kopie (Original bleibt unveraendert)"):
         import copy
@@ -459,7 +465,10 @@ elif nav.startswith("16"):
         if len(test) > 1:
             test[1]["msg"] += " MANIPULIERT"
         tok, tmsg = verify_chain(test)
-        st.error(f"Erwartet fehlgeschlagen: {tmsg}") if not tok else st.warning("Testkette zu kurz.")
+        if not tok:
+            st.error(f"Erwartet fehlgeschlagen: {tmsg}")
+        else:
+            st.warning("Testkette zu kurz.")
     st.download_button("Audit-Kette JSON", json.dumps(st.session_state.chain, indent=2), file_name="worm-audit-kette.json")
 
 elif nav.startswith("17"):
