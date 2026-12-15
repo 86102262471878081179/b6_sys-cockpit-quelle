@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
 CENTER :: b6_sys-cockpit-quelle
-23 Navigationspunkte als echte lokale Werkzeuge oder ehrlicher Status.
+24 Navigationspunkte als echte lokale Werkzeuge oder ehrlicher Status.
 Keine erfundenen Live-Werte: Backend-/Peer-/eBPF-Angaben werden als
 Status, Theater oder Session-Zustand gekennzeichnet.
 Zeithash: SHA256(Zeitstempel | Prev-Hash | Art | Nachricht), verkettet.
@@ -34,7 +34,7 @@ NAV = [
     "11 Entitaeten", "12 Codex", "13 Vault (Session)", "14 DeepSeek Booster-Prompt",
     "15 Council - Abstimmung", "16 WORM-Audit", "17 Chronik",
     "18 Feindregister (lokal)", "19 Live-Metriken 79/41", "20 Peer-Swarm Status",
-    "21 Kill-Switch (Session)", "22 Export", "23 Architektur-Matrix",
+    "21 Kill-Switch (Session)", "22 Export", "23 Architektur-Matrix", "24 Notebook-Register 133/118",
 ]
 RAT = ["Thomas (Vorsitz)", "Sitz A - Recht", "Sitz B - Technik", "Sitz C - Forensik", "Sitz D - Archiv", "Sitz E - Ethik"]
 
@@ -130,7 +130,7 @@ def backend_call(method, path, payload=None, timeout=9):
     base = st.session_state.backend_base.rstrip("/")
     url = base + path
     data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", "User-Agent": "CENTER-Cockpit/23"})
+    req = urllib.request.Request(url, data=data, method=method, headers={"Content-Type": "application/json", "User-Agent": "CENTER-Cockpit/24"})
     t0 = time.time()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -182,7 +182,7 @@ init_state()
 head = st.session_state.chain[-1]
 preview_ts = now_iso()
 preview_hash = sha(f"{preview_ts}|{head['hash']}")
-st.markdown('<div class="center-header"><div class="t">CENTER :: YGGDRASIL_OS</div><div class="s">23 Punkte - echte lokale Werkzeuge oder ehrlicher Status. Kein Fake-Live.</div></div>', unsafe_allow_html=True)
+st.markdown('<div class="center-header"><div class="t">CENTER :: YGGDRASIL_OS</div><div class="s">24 Punkte - echte lokale Werkzeuge oder ehrlicher Status. Kein Fake-Live.</div></div>', unsafe_allow_html=True)
 st.markdown(
     f'<div class="zeithash"><b>ZEITHASH</b> SHA256(Zeitstempel + Prev-Hash + Art + Nachricht)<br>'
     f'Zeit (UTC, Anzeige): <b>{preview_ts}</b><br>Prev-Hash / Kettenkopf: <b>{head["hash"]}</b><br>'
@@ -200,7 +200,7 @@ with st.sidebar:
         st.rerun()
     st.text_input("Backend-Basis-URL", key="backend_base")
     st.markdown("Kill-Switch: **AKTIV - Backend blockiert**" if st.session_state.kill else "Kill-Switch: aus")
-    nav = st.radio("Navigation - 23 Punkte", NAV)
+    nav = st.radio("Navigation - 24 Punkte", NAV)
     st.caption("Session-Daten gehen beim Neustart verloren, sofern nicht exportiert.")
 
 st.header(nav)
@@ -227,7 +227,7 @@ if nav.startswith("01"):
 
 elif nav.startswith("02"):
     honest("Lokale Abstimmung in dieser Session. Keine Fernsteuerung, keine gespeicherte Rechtswirkung.")
-    proposal = st.text_input("Antrag des Rates", "CENTER 23 Punkte ehrlich betreiben")
+    proposal = st.text_input("Antrag des Rates", "CENTER 24 Punkte ehrlich betreiben")
     votes = [st.selectbox(member, ["Ja", "Nein", "Enthaltung", "Abwesend"], key=f"rat_{i}") for i, member in enumerate(RAT)]
     tally = Counter(votes); present = len(RAT) - tally.get("Abwesend", 0)
     c1, c2, c3, c4 = st.columns(4)
@@ -419,7 +419,7 @@ elif nav.startswith("13"):
 elif nav.startswith("14"):
     honest("Echter Prompt-Generator. Optionaler Backend-Call zeigt die echte Antwort oder den echten Fehler - kein simuliertes DeepSeek.")
     goal = st.text_area("Ziel", "Analysiere dieses System und nenne konkrete naechste Schritte.")
-    context = st.text_area("Kontext", "CENTER Cockpit, 23 Punkte, ehrlicher Status statt Fake-Live.")
+    context = st.text_area("Kontext", "CENTER Cockpit, 24 Punkte, ehrlicher Status statt Fake-Live.")
     depth = st.select_slider("Tiefe", ["kurz", "mittel", "tief", "forensisch"], value="tief")
     fmt = st.selectbox("Ausgabeformat", ["Checkliste", "Tabelle", "Entscheidungsvorlage", "Code-Plan"])
     prompt = (f"Du bist ein praeziser Analyse-Booster. Tiefe: {depth}. Format: {fmt}.\n\n"
@@ -556,7 +556,7 @@ elif nav.startswith("22"):
         st.code(data[:8000], language="json")
 
 elif nav.startswith("23"):
-    honest("Matrix der 23 Punkte: Was ist Werkzeug, was Status, was Theater - und wo Daten leben.")
+    honest("Matrix der 24 Punkte: Was ist Werkzeug, was Status, was Theater - und wo Daten leben.")
     matrix = [
         ("01 Omni-Shooter Archiv", "Werkzeug", "Repo-Dateien", "Repo"),
         ("02 Rat Abstimmung", "Werkzeug", "Eingabe", "Session"),
@@ -580,10 +580,166 @@ elif nav.startswith("23"):
         ("20 Peer-Swarm Status", "Status", "0 verifiziert", "keine"),
         ("21 Kill-Switch", "Werkzeug", "Session-Flag", "Session"),
         ("22 Export", "Werkzeug", "Session", "JSON/CSV"),
-        ("23 Architektur-Matrix", "Status", "Diese Tabelle", "keine"),
+        ("23 Architektur-Matrix", "Status", "Diese Tabelle", "keine"), ("24 Notebook-Register 133/118", "Status live", "Vercel JSON notebook/drive/normen", "Session/Zeithash"),
     ]
     st.dataframe([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], use_container_width=True)
-    st.code("flowchart LR\n  U[Thomas] --> C[CENTER Streamlit 23 Punkte]\n  C --> R[Repo-Archiv/Codex]\n  C --> S[Session: Rat/Council/Vault/Register]\n  C --> Z[Zeithash-Kette Chronik/WORM]\n  C -. HTTP Status .-> B[Backend Render]\n  C -. 0 Peers .-> P[Peer-Swarm nicht verbunden]", language="text")
+    st.code("flowchart LR\n  U[Thomas] --> C[CENTER Streamlit 24 Punkte]\n  C --> R[Repo-Archiv/Codex]\n  C --> S[Session: Rat/Council/Vault/Register]\n  C --> Z[Zeithash-Kette Chronik/WORM]\n  C -. HTTP Status .-> B[Backend Render]\n  C -. 0 Peers .-> P[Peer-Swarm nicht verbunden]; C -. API Live JSON .-> V[Vercel Bibliothek notebook/drive/normen]", language="text")  C -. API Live JSON .-> V[Vercel Bibliothek notebook/drive/normen]", language="text")
     st.download_button("Matrix CSV", csv_bytes([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], ["punkt", "typ", "quelle", "persistenz"]), file_name="architektur-matrix.csv")
+
+# Punkt 24 Notebook-Register und Fusszeile folgen unte
+elif nav.startswith("24"):
+    honest("Notebook-Register Aggregate 133/118 live von Vercel (notebook/drive/normen JSON). Nur Aggregate: keine privaten Links, keine UUIDs, keine Dateititel, keine Falldetails. Parallel-Fetch, Timeout 6 s, Session-Cache bis Neuabruf.")
+    ENDPUNKTE = [
+        ("notebook", "bibliothek/notebook-register-aggregate.json"),
+        ("drive", "bibliothek/drive-index.json"),
+        ("normen", "bibliothek/normen.json"),
+    ]
+
+    def _fetch(eintrag):
+        name, pfad = eintrag
+        url = "https://black-six-matrix.vercel.app/" + pfad
+        t0 = time.time()
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "CENTER-Cockpit/24 Notebook-Register"})
+            with urllib.request.urlopen(req, timeout=6) as r:
+                roh = r.read()
+                status = r.status
+            return {"name": name, "pfad": pfad, "status": status, "ms": round((time.time() - t0) * 1000),
+                    "bytes": len(roh), "sha256": hashlib.sha256(roh).hexdigest(),
+                    "daten": json.loads(roh.decode("utf-8", "replace")), "fehler": ""}
+        except Exception as e:
+            return {"name": name, "pfad": pfad, "status": "FEHLER", "ms": round((time.time() - t0) * 1000),
+                    "bytes": 0, "sha256": "", "daten": None, "fehler": f"{type(e).__name__}: {e}"[:160]}
+
+    def _auswerten(ergebnisse):
+        per_name = {e["name"]: e for e in ergebnisse}
+        nb = per_name.get("notebook", {}).get("daten") or {}
+        drive = per_name.get("drive", {}).get("daten") or {}
+        normen = per_name.get("normen", {}).get("daten") or []
+        agg = nb.get("aggregate", {}) if isinstance(nb, dict) else {}
+        kontext = nb.get("kontext", {}) if isinstance(nb, dict) else {}
+        dagg = drive.get("aggregate", {}) if isinstance(drive, dict) else {}
+        register = agg.get("register_eintraege")
+        umbenannt = agg.get("umbenannt_gesamt")
+        normen_anzahl = len(normen) if isinstance(normen, list) else None
+        checks = [
+            ("Register Soll 133", register, 133),
+            ("Umbenannt Soll 118", umbenannt, 118),
+            ("Zonen-Summe = Register", nb.get("zonen_summe") if isinstance(nb, dict) else None, register),
+            ("Normen = Kontext", normen_anzahl, kontext.get("normen")),
+            ("Drive-Dateien = Kontext", dagg.get("dateien"), kontext.get("drive_dateien")),
+        ]
+        drift = 0
+        fehlend = 0
+        check_rows = []
+        for label, ist, soll in checks:
+            if isinstance(ist, int) and isinstance(soll, int):
+                diff = ist - soll
+                drift += abs(diff)
+            else:
+                diff = None
+                fehlend += 1
+            check_rows.append({"pruefung": label, "ist": ist, "soll": soll, "diff": diff})
+        fehler_endpunkte = [e["name"] for e in ergebnisse if e["status"] != 200]
+        if fehler_endpunkte or fehlend:
+            ampel = "ROT"
+        elif drift == 0:
+            ampel = "GRUEN"
+        elif drift <= 5:
+            ampel = "GELB"
+        else:
+            ampel = "ROT"
+        rechtsgebiete = Counter(n.get("rechtsgebiet", "?") for n in normen if isinstance(n, dict)) if isinstance(normen, list) else Counter()
+        return {
+            "register": register, "umbenannt": umbenannt,
+            "luecken": agg.get("luecken_ohne_eintrag", []),
+            "zonen": nb.get("zonen", {}) if isinstance(nb, dict) else {},
+            "zonen_summe": nb.get("zonen_summe") if isinstance(nb, dict) else None,
+            "stand": nb.get("stand") if isinstance(nb, dict) else None,
+            "kontext": kontext,
+            "drive": dagg,
+            "drive_typen": drive.get("haeufigste_typen", []) if isinstance(drive, dict) else [],
+            "normen_anzahl": normen_anzahl,
+            "rechtsgebiete": [{"rechtsgebiet": k, "anzahl": v} for k, v in rechtsgebiete.most_common()],
+            "checks": check_rows, "drift": drift, "ampel": ampel,
+            "fehler_endpunkte": fehler_endpunkte,
+        }
+
+    def _abrufen():
+        from concurrent.futures import ThreadPoolExecutor
+        t0 = time.time()
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            ergebnisse = list(pool.map(_fetch, ENDPUNKTE))
+        gesamt_ms = round((time.time() - t0) * 1000)
+        auswertung = _auswerten(ergebnisse)
+        status_text = ", ".join(f"{e['name']}={e['status']}/{e['ms']}ms" for e in ergebnisse)
+        block = log("NOTEBOOK-REGISTER",
+                    f"133/118 live={auswertung['register']}/{auswertung['umbenannt']} drift={auswertung['drift']} "
+                    f"ampel={auswertung['ampel']} status={status_text} gesamt={gesamt_ms}ms "
+                    f"sha_notebook={ergebnisse[0]['sha256'][:16]}")
+        st.session_state["notebook_live"] = {
+            "zeit": now_iso(), "gesamt_ms": gesamt_ms, "ergebnisse": ergebnisse,
+            "auswertung": auswertung, "zeithash": block["hash"], "block_idx": block["idx"],
+        }
+
+    if "notebook_live" not in st.session_state:
+        with st.spinner("API Live: notebook/drive/normen parallel abrufen ..."):
+            _abrufen()
+    if st.button("API Live neu abrufen (notebook/drive/normen, parallel)"):
+        with st.spinner("API Live: notebook/drive/normen parallel abrufen ..."):
+            _abrufen()
+        st.rerun()
+
+    live = st.session_state["notebook_live"]
+    a = live["auswertung"]
+    ampel_symbol = {"GRUEN": "🟢", "GELB": "🟡", "ROT": "🔴"}.get(a["ampel"], "⚪")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Register-Eintraege (Soll 133)", a["register"] if a["register"] is not None else "FEHLT",
+              delta=(a["register"] - 133) if isinstance(a["register"], int) else None)
+    c2.metric("Umbenannt (Soll 118)", a["umbenannt"] if a["umbenannt"] is not None else "FEHLT",
+              delta=(a["umbenannt"] - 118) if isinstance(a["umbenannt"], int) else None)
+    c3.metric("Luecken ohne Eintrag", ", ".join(str(x) for x in a["luecken"]) or "keine")
+    c4.metric("Drift-Ampel", f"{ampel_symbol} {a['ampel']}", delta=f"Drift {a['drift']}", delta_color="off")
+    st.caption(f"Stand Aggregate: {a['stand']} - Abruf (UTC): {live['zeit']} - Gesamtlatenz parallel: {live['gesamt_ms']} ms")
+    if a["ampel"] == "GRUEN":
+        st.success("Drift 0: Live-Aggregate stimmen mit Soll 133/118, Zonen-Summe, Normen- und Drive-Kontext ueberein.")
+    elif a["ampel"] == "GELB":
+        st.warning(f"Kleine Drift {a['drift']}: Live-Werte weichen leicht vom Soll/Kontext ab - Checks unten pruefen.")
+    else:
+        st.error(f"Drift-Ampel ROT: Drift {a['drift']}, Fehler-Endpunkte: {a['fehler_endpunkte'] or 'keine'} - Checks unten pruefen.")
+
+    st.subheader("Status / Latenz / Zeithash")
+    st.dataframe([{"endpunkt": e["name"], "pfad": e["pfad"], "status": e["status"], "latenz_ms": e["ms"],
+                   "bytes": e["bytes"], "sha256_kurz": e["sha256"][:16], "fehler": e["fehler"]}
+                  for e in live["ergebnisse"]], use_container_width=True)
+    st.code(f"Zeithash-Block: #{live['block_idx']}\nZeithash: {live['zeithash']}\nKettenkopf jetzt: {st.session_state.chain[-1]['hash']}")
+    st.dataframe(a["checks"], use_container_width=True)
+
+    st.subheader("Zonen Z1-Z6 (Aggregate)")
+    if a["zonen"]:
+        st.dataframe([{"zone": k, "eintraege": v} for k, v in a["zonen"].items()], use_container_width=True)
+        st.caption(f"Zonen-Summe live: {a['zonen_summe']} (Register: {a['register']})")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Drive-Dateien", a["drive"].get("dateien", "FEHLT"))
+    c2.metric("Drive-Gesamtgroesse GB", a["drive"].get("gesamtgroesse_gb", "FEHLT"))
+    c3.metric("Drive-Ordner", a["drive"].get("ordner", "FEHLT"))
+    c4.metric("Normen live", a["normen_anzahl"] if a["normen_anzahl"] is not None else "FEHLT")
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Quellen (Kontext)", a["kontext"].get("quellen", "-"))
+    c2.metric("Tests Python (Kontext)", a["kontext"].get("tests_python", "-"))
+    c3.metric("Tests JS (Kontext)", a["kontext"].get("tests_js", "-"))
+    c4.metric("Drive-Duplikate", a["drive"].get("duplikate", "-"))
+    if a["drive_typen"]:
+        st.subheader("Drive: haeufigste Typen (Aggregate)")
+        st.dataframe(a["drive_typen"], use_container_width=True)
+    if a["rechtsgebiete"]:
+        st.subheader("Normen: Rechtsgebiete (Aggregate, keine Fundstellen-Links)")
+        st.dataframe(a["rechtsgebiete"], use_container_width=True)
+    export = {"zeit": live["zeit"], "gesamt_ms": live["gesamt_ms"], "auswertung": a,
+              "endpunkte": [{k: e[k] for k in ("name", "pfad", "status", "ms", "bytes", "sha256")} for e in live["ergebnisse"]],
+              "zeithash": live["zeithash"]}
+    st.download_button("Notebook-Register Aggregate JSON (ohne private Links)",
+                       json.dumps(export, indent=2, ensure_ascii=False),
+                       file_name="notebook-register-live-aggregate.json")
 
 st.caption("CENTER - ehrlich statt Fake-Live - Zeithash-Kopf: " + st.session_state.chain[-1]["hash"][:24] + "...")
