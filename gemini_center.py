@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-CENTER Punkt 25: Gemini-Anbindung ueber Streamlit Secrets.
+CENTER Punkt 25: Cybrraria-Anbindung ueber Streamlit Secrets
+(Anzeigename Cybrraria, dahinter Googles Gemini-API).
 
 Ehrlich statt Fake:
 - Kein API-Key im Code, kein Key in der URL, kein Key in Logs/Anzeigen.
@@ -672,7 +673,7 @@ def call_gemini(prompt, api_key, model=GEMINI_MODEL,
                 "grounding": False, "grounding_fallback": False,
                 "gate": kategorien,
                 "fehler": ("Datenschutz-Gate: Anfrage blockiert, kein Call "
-                           "an Gemini. Gefundene Kategorie(n): "
+                           "an Cybrraria. Gefundene Kategorie(n): "
                            + ", ".join(kategorien) + ". Erst durch den "
                            "Stahlfurt-Anonymisierer (B-01..B-13, 001..034) "
                            "laufen lassen, dann erneut senden.")}
@@ -711,7 +712,7 @@ def render_gemini(st, log_fn=None, honest_fn=None):
     log_fn(kind, msg): optionaler Zeithash-Logger der App.
     honest_fn(text): optionale Ehrlich-Box der App.
     """
-    st.markdown("### 🤖 Gemini (Google)")
+    st.markdown("### 🤖 Cybrraria")
     try:
         secrets = st.secrets
     except Exception:
@@ -733,7 +734,8 @@ def render_gemini(st, log_fn=None, honest_fn=None):
     if honest_fn is not None:
         try:
             honest_fn(
-                "Echter REST-Aufruf an generativelanguage.googleapis.com, "
+                "Cybrraria laeuft ueber Googles Gemini-API: echter REST-Aufruf "
+                "an generativelanguage.googleapis.com, "
                 "Key nur im Header aus Streamlit Secrets. Prompt mit "
                 "echter Berlin-Zeit; Google-Search-Grounding nur dann "
                 "als geprueft ausgewiesen, wenn Quellen zurueckkommen. "
@@ -755,22 +757,22 @@ def render_gemini(st, log_fn=None, honest_fn=None):
             "Secrets → GOOGLE_API_KEY eintragen, dann Reboot. "
             "Ohne Key kein Chat - hier wird nichts simuliert."
         )
-        st.text_area("Frage an Gemini", key="gemini_prompt",
+        st.text_area("Frage an Cybrraria", key="gemini_prompt",
                      disabled=True,
                      placeholder="Erst GOOGLE_API_KEY in den Secrets setzen.")
         return
 
     st.success("GOOGLE_API_KEY ist gesetzt (Wert wird nicht angezeigt).")
     prompt = st.text_area(
-        "Frage an Gemini",
+        "Frage an Cybrraria",
         key="gemini_prompt",
         placeholder="z. B. Was ist heute aktuell wichtig? Nenne Quellen.",
     )
-    if st.button("🚀 Gemini fragen", key="gemini_send"):
+    if st.button("🚀 Cybrraria fragen", key="gemini_send"):
         if not prompt or not prompt.strip():
             st.info("Bitte zuerst eine Frage eingeben.")
             return
-        with st.spinner("Gemini denkt nach …"):
+        with st.spinner("Cybrraria denkt nach …"):
             result = call_gemini(prompt.strip(), api_key,
                                  extra_namen=gate_namen_aus_secrets(secrets=secrets))
         if log_fn is not None:
@@ -814,7 +816,7 @@ def render_gemini(st, log_fn=None, honest_fn=None):
                     st.caption("Google-Suchvorschlaege konnten nicht "
                                "eingebettet werden.")
         else:
-            st.error(f"Gemini-Fehler: {result.get('fehler')}")
+            st.error(f"Cybrraria-Fehler: {result.get('fehler')}")
 
 
 # Alias, falls andere Module den laengeren Namen erwarten.

@@ -37,7 +37,7 @@ NAV = [
     "15 Council - Abstimmung", "16 WORM-Audit", "17 Chronik",
     "18 Feindregister (lokal)", "19 Live-Metriken 79/41", "20 Peer-Swarm Status",
     "21 Kill-Switch (Session)", "22 Export", "23 Architektur-Matrix", "24 Notebook-Register 133/118",
-    "25 Gemini-Anbindung",
+    "25 Cybrraria-Anbindung",
 ]
 RAT = ["Thomas (Vorsitz)", "Sitz A - Recht", "Sitz B - Technik", "Sitz C - Forensik", "Sitz D - Archiv", "Sitz E - Ethik"]
 
@@ -584,10 +584,10 @@ elif nav.startswith("23"):
         ("21 Kill-Switch", "Werkzeug", "Session-Flag", "Session"),
         ("22 Export", "Werkzeug", "Session", "JSON/CSV"),
         ("23 Architektur-Matrix", "Status", "Diese Tabelle", "keine"), ("24 Notebook-Register 133/118", "Status live", "Vercel JSON notebook/drive/normen", "Session/Zeithash"),
-        ("25 Gemini-Anbindung", "Werkzeug/API", "Google Gemini REST, Key aus Streamlit Secrets", "Session/Zeithash"),
+        ("25 Cybrraria-Anbindung", "Werkzeug/API", "Cybrraria ueber Google Gemini REST, Key aus Streamlit Secrets", "Session/Zeithash"),
     ]
     st.dataframe([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], use_container_width=True)
-    st.code("flowchart LR\n  U[Thomas] --> C[CENTER Streamlit 25 Punkte]\n  C --> R[Repo-Archiv/Codex]\n  C --> S[Session: Rat/Council/Vault/Register]\n  C --> Z[Zeithash-Kette Chronik/WORM]\n  C -. HTTP Status .-> B[Backend Render]\n  C -. 0 Peers .-> P[Peer-Swarm nicht verbunden]\n  C -. API Live JSON .-> V[Vercel Bibliothek notebook/drive/normen]\n  C -. GOOGLE_API_KEY aus Secrets .-> G[Gemini API]", language="text")
+    st.code("flowchart LR\n  U[Thomas] --> C[CENTER Streamlit 25 Punkte]\n  C --> R[Repo-Archiv/Codex]\n  C --> S[Session: Rat/Council/Vault/Register]\n  C --> Z[Zeithash-Kette Chronik/WORM]\n  C -. HTTP Status .-> B[Backend Render]\n  C -. 0 Peers .-> P[Peer-Swarm nicht verbunden]\n  C -. API Live JSON .-> V[Vercel Bibliothek notebook/drive/normen]\n  C -. GOOGLE_API_KEY aus Secrets .-> G[Cybrraria / Gemini API]", language="text")
     st.download_button("Matrix CSV", csv_bytes([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], ["punkt", "typ", "quelle", "persistenz"]), file_name="architektur-matrix.csv")
 
 # Punkt 24 Notebook-Register und Fusszeile folgen unte
