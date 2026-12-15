@@ -26,6 +26,7 @@ echten API-Aufruf testbar.
 """
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.request
@@ -41,6 +42,82 @@ GEMINI_API_BASE = "https://generativelanguage.googleapis.com/v1beta/models"
 SECRET_NAME = "GOOGLE_API_KEY"
 TIMEOUT_SECONDS = 60
 BERLIN_TZ_NAME = "Europe/Berlin"
+
+# --- Datenschutz-Gate (kritisch, Anordnung 2026-12-15) -------------------
+# Oeffentliche Endpunkte (Gemini/Google, Render, Streamlit Cloud) duerfen
+# niemals echte Gesundheitsdaten, Namen, Aktenzeichen oder Original-
+# dokumente ungefiltert erhalten. Alles an externe APIs muss vorher durch
+# den Stahlfurt-Anonymisierer (Behoerden B-01..B-13, Personen 001..034).
+# Diese Tabelle ist der private Deonymisierungsschluessel und gehoert
+# NICHT in dieses oeffentliche Repo. Deshalb hier ehrlich als Gate-
+# Blocker: Eingabe wird vor jedem Call geprueft, bei Treffer wird
+# BLOCKIERT (kein Call). Gemeldet wird nur die Kategorie, nie der
+# sensible Inhalt (kein Log, keine Wiederholung).
+# Eigene Namen kann Thomas privat ueber das Streamlit Secret
+# DATENSCHUTZ_NAMEN (kommagetrennt) hinterlegen - nicht im Code.
+
+_GATE_MUSTER = [
+    ("Aktenzeichen", re.compile(
+        r"\b\d{1,4}\s?(?:BvR|BvL|BvQ|BvE|Js|O\s?Js|U\s?Js|StR|ZR|AR|Ss|Ws|KLS|Ns|Cs|O|U|T|F|K|V|W)\s?\d{1,6}/\d{2,4}\b")),
+    ("Aktenzeichen", re.compile(r"\b(?:Az\.?|Aktenzeichen|Geschaeftszeichen|Geschäftszeichen)\b", re.I)),
+    ("ICD-10-Code", re.compile(r"\b[A-TV-Z]\d{2}(?:\.\d{1,2})?\b")),
+    ("Gesundheitsdaten", re.compile(
+        r"\b(?:LADA|Diabetes|Diagnose|ICD|Insulin|Patient(?:in|en)?|Krankenkasse|"
+        r"Arztbrief|Befund|Therapie|Erkrankung|Blutdruck|HbA1c|Medikament)\b", re.I)),
+    ("Originaldokument", re.compile(
+        r"(?:Sehr geehrte|Mit freundlichen Gruessen|Mit freundlichen Grüßen|"
+        r"Betreff:|Anlage:|Originaldokument)", re.I)),
+    ("Kontaktdaten", re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.]+\b")),
+    ("Kontaktdaten", re.compile(r"\bDE\d{2}(?:\s?\d{4}){4}\s?\d{2}\b")),
+]
+
+GATE_MAX_ZEICHEN = 2000
+GATE_MAX_ZEILEN = 40
+
+
+def check_datenschutz_gate(prompt, extra_namen=None):
+    """Eingabe vor externem API-Call pruefen.
+
+    Rueckgabe: Liste gefundener Kategorien (leer = Durchlass).
+    Der sensible Inhalt selbst wird nie zurueckgegeben/geloggt.
+    extra_namen: iterable privater Namen (aus Secrets, nicht aus Code).
+    """
+    text = str(prompt or "")
+    kategorien = []
+    for kategorie, muster in _GATE_MUSTER:
+        if kategorie not in kategorien and muster.search(text):
+            kategorien.append(kategorie)
+    for name in extra_namen or []:
+        name = str(name).strip()
+        if name and re.search(r"\b" + re.escape(name) + r"\b", text, re.I):
+            if "Personenname" not in kategorien:
+                kategorien.append("Personenname")
+            break
+    if len(text) > GATE_MAX_ZEICHEN or text.count("\n") + 1 > GATE_MAX_ZEILEN:
+        if "Originaldokument" not in kategorien:
+            kategorien.append("Originaldokument")
+    return kategorien
+
+
+def gate_namen_aus_secrets(secrets=None, environ=None):
+    """Private Namensliste aus Secret DATENSCHUTZ_NAMEN (kommagetrennt)."""
+    wert = None
+    if secrets is not None:
+        try:
+            wert = secrets.get("DATENSCHUTZ_NAMEN")
+        except Exception:
+            wert = None
+    if not wert:
+        env = os.environ if environ is None else environ
+        try:
+            wert = env.get("DATENSCHUTZ_NAMEN")
+        except Exception:
+            wert = None
+    if not wert:
+        return []
+    return [n.strip() for n in str(wert).split(",") if n.strip()]
+
+
 _WOCHENTAGE = (
     "Montag", "Dienstag", "Mittwoch", "Donnerstag",
     "Freitag", "Samstag", "Sonntag",
@@ -352,7 +429,7 @@ def _call_once(prompt, api_key, model, timeout, opener,
 
 def call_gemini(prompt, api_key, model=GEMINI_MODEL,
                 timeout=TIMEOUT_SECONDS, opener=None,
-                use_google_search=True, now=None):
+                use_google_search=True, now=None, extra_namen=None):
     """Echter API-Aufruf. Rueckgabe-Dict ohne Key.
 
     ``opener`` ist injizierbar (Tests ohne Netz): callable(req, timeout=...)
@@ -364,6 +441,17 @@ def call_gemini(prompt, api_key, model=GEMINI_MODEL,
     ohne Suche, ehrlich als ``grounding_fallback`` gekennzeichnet.
     Andere Fehler (z. B. 403 Key-Problem) werden nicht kaschiert.
     """
+    kategorien = check_datenschutz_gate(prompt, extra_namen=extra_namen)
+    if kategorien:
+        return {"ok": False, "status": "GATE", "ms": 0, "dauer_s": 0,
+                "text": None, "model": model, "modell": model,
+                "grounding": False, "grounding_fallback": False,
+                "gate": kategorien,
+                "fehler": ("Datenschutz-Gate: Anfrage blockiert, kein Call "
+                           "an Gemini. Gefundene Kategorie(n): "
+                           + ", ".join(kategorien) + ". Erst durch den "
+                           "Stahlfurt-Anonymisierer (B-01..B-13, 001..034) "
+                           "laufen lassen, dann erneut senden.")}
     if opener is None:
         opener = urllib.request.urlopen
     now_dt = now if now is not None else datetime.now(timezone.utc)
@@ -424,7 +512,10 @@ def render_gemini(st, log_fn=None, honest_fn=None):
                 "Echter REST-Aufruf an generativelanguage.googleapis.com, "
                 "Key nur im Header aus Streamlit Secrets. Prompt mit "
                 "echter Berlin-Zeit; Google-Search-Grounding nur dann "
-                "als geprueft ausgewiesen, wenn Quellen zurueckkommen."
+                "als geprueft ausgewiesen, wenn Quellen zurueckkommen. "
+                "Datenschutz-Gate aktiv: Gesundheitsdaten, Namen, "
+                "Aktenzeichen und Originaldokumente werden vor jedem "
+                "Call blockiert (Stahlfurt-Anonymisierer B-01..B-13, 001..034)."
             )
         except Exception:
             pass
@@ -451,7 +542,8 @@ def render_gemini(st, log_fn=None, honest_fn=None):
             st.info("Bitte zuerst eine Frage eingeben.")
             return
         with st.spinner("Gemini denkt nach …"):
-            result = call_gemini(prompt.strip(), api_key)
+            result = call_gemini(prompt.strip(), api_key,
+                                 extra_namen=gate_namen_aus_secrets(secrets=secrets))
         if log_fn is not None:
             try:
                 log_fn(
@@ -498,4 +590,3 @@ def render_gemini(st, log_fn=None, honest_fn=None):
 
 # Alias, falls andere Module den laengeren Namen erwarten.
 render_gemini_center = render_gemini
-    

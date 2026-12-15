@@ -18,7 +18,9 @@ from gemini_center import (
     GEMINI_MODEL,
     build_gemini_request,
     call_gemini,
+    check_datenschutz_gate,
     current_berlin_stamp,
+    gate_namen_aus_secrets,
     extract_api_error,
     extract_grounding,
     get_api_key,
@@ -275,6 +277,42 @@ class TestCallGeminiOhneNetz(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(result["status"], "FEHLER")
         self.assertIn("URLError", result["fehler"])
+
+
+class TestDatenschutzGate(unittest.TestCase):
+    """Nur synthetische Platzhalter, keine echten Daten."""
+
+    def test_normale_frage_geht_durch(self):
+        self.assertEqual(check_datenschutz_gate("Erklaere Photosynthese kurz."), [])
+        self.assertEqual(check_datenschutz_gate("Was ist ein Verwaltungsakt?"), [])
+
+    def test_aktenzeichen_blockiert(self):
+        self.assertIn("Aktenzeichen", check_datenschutz_gate("Stand zu 12 BvR 345/26?"))
+        self.assertIn("Aktenzeichen", check_datenschutz_gate("Az. 7 Js 89/25 pruefen"))
+
+    def test_icd_und_gesundheit_blockiert(self):
+        self.assertIn("ICD-10-Code", check_datenschutz_gate("Code E11.9 erklaeren"))
+        self.assertIn("Gesundheitsdaten", check_datenschutz_gate("Meine Diagnose und Therapie"))
+
+    def test_name_aus_secrets_blockiert(self):
+        self.assertIn("Personenname",
+                      check_datenschutz_gate("Brief an Musterfrau", extra_namen=["Musterfrau"]))
+        self.assertEqual(gate_namen_aus_secrets(secrets={"DATENSCHUTZ_NAMEN": "A, B"}), ["A", "B"])
+
+    def test_langes_dokument_blockiert(self):
+        self.assertIn("Originaldokument", check_datenschutz_gate("x" * 2001))
+        self.assertIn("Originaldokument",
+                      check_datenschutz_gate("Sehr geehrte Damen und Herren, ..."))
+
+    def test_call_wird_bei_treffer_nicht_ausgefuehrt(self):
+        def opener_darf_nicht(req, timeout=None):
+            raise AssertionError("Gate haette blockieren muessen")
+
+        result = call_gemini("Stand zu 12 BvR 345/26?", "test-key",
+                             opener=opener_darf_nicht)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["status"], "GATE")
+        self.assertNotIn("345/26", result["fehler"])
 
 
 if __name__ == "__main__":
