@@ -264,7 +264,7 @@ def _grounding_note(grounding, requested, fallback=False, api_fehler=None):
 
 def _looks_like_grounding_unsupported(status, fehler):
     """Nur bei klaren Tool-/Grounding-Ablehnungen (HTTP 400) fallbacken."""
-if status not in (400, 403, 429) or not fehler:
+        if status not in (400, 403, 429) or not fehler:
         return False
     low = str(fehler).lower()
     markers = (
@@ -498,3 +498,4 @@ def render_gemini(st, log_fn=None, honest_fn=None):
 
 # Alias, falls andere Module den laengeren Namen erwarten.
 render_gemini_center = render_gemini
+    
