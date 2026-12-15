@@ -741,7 +741,7 @@ def render_gemini(st, log_fn=None, honest_fn=None):
                 "(kein Personenname, egal ob Vorname, Namenspaar, "
                 "Titel/Rolle + Name oder Herr/Frau + Nachname; "
                 "Personen nur als Herr/Frau + erster Buchstabe, "
-                "z. B. Herr M.), "
+                "z. B. Herr M. / Frau S.), "
                 "Gesundheitsdaten, Behoerden (StA, OLG usw.), "
                 "Aktenzeichen und Originaldokumente werden vor jedem "
                 "Call blockiert (Stahlfurt-Anonymisierer B-01..B-13, 001..034)."
