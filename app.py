@@ -23,6 +23,8 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
+from gemini_center import render_gemini
+
 st.set_page_config(page_title="b6_sys Komponenten", layout="wide", initial_sidebar_state="expanded")
 
 BACKEND_DEFAULT = "https://aragon-backend-api.onrender.com"
@@ -34,7 +36,8 @@ NAV = [
     "11 Entitaeten", "12 Codex", "13 Vault (Session)", "14 DeepSeek Booster-Prompt",
     "15 Council - Abstimmung", "16 WORM-Audit", "17 Chronik",
     "18 Feindregister (lokal)", "19 Live-Metriken 79/41", "20 Peer-Swarm Status",
-    "21 Kill-Switch (Session)", "22 Export", "23 Architektur-Matrix", "24 Notebook-Register 133/118", "25 Gemini API",
+    "21 Kill-Switch (Session)", "22 Export", "23 Architektur-Matrix", "24 Notebook-Register 133/118",
+    "25 Gemini-Anbindung",
 ]
 RAT = ["Thomas (Vorsitz)", "Sitz A - Recht", "Sitz B - Technik", "Sitz C - Forensik", "Sitz D - Archiv", "Sitz E - Ethik"]
 
@@ -580,10 +583,11 @@ elif nav.startswith("23"):
         ("20 Peer-Swarm Status", "Status", "0 verifiziert", "keine"),
         ("21 Kill-Switch", "Werkzeug", "Session-Flag", "Session"),
         ("22 Export", "Werkzeug", "Session", "JSON/CSV"),
-        ("23 Architektur-Matrix", "Status", "Diese Tabelle", "keine"), ("24 Notebook-Register 133/118", "Status live", "Vercel JSON notebook/drive/normen", "Session/Zeithash"), ("25 Gemini API", "Status live / ehrlich fehlend", "GOOGLE_API_KEY Secrets/Env", "Session/Zeithash"), ("25 Gemini API", "Status live / ehrlich fehlend", "GOOGLE_API_KEY Secrets/Env", "Session/Zeithash"),
+        ("23 Architektur-Matrix", "Status", "Diese Tabelle", "keine"), ("24 Notebook-Register 133/118", "Status live", "Vercel JSON notebook/drive/normen", "Session/Zeithash"),
+        ("25 Gemini-Anbindung", "Werkzeug/API", "Google Gemini REST, Key aus Streamlit Secrets", "Session/Zeithash"),
     ]
     st.dataframe([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], use_container_width=True)
-    st.code("flowchart LR\n  U[Thomas] --> C[CENTER Streamlit 25 Punkte]\n  C --> R[Repo-Archiv/Codex]\n  C --> S[Session: Rat/Council/Vault/Register]\n  C --> Z[Zeithash-Kette Chronik/WORM]\n  C -. HTTP Status .-> B[Backend Render]\n  C -. 0 Peers .-> P[Peer-Swarm nicht verbunden]; C -. API Live JSON .-> V[Vercel Bibliothek notebook/drive/normen]", language="text")  C -. API Live JSON .-> V[Vercel Bibliothek notebook/drive/normen]", language="text")
+    st.code("flowchart LR\n  U[Thomas] --> C[CENTER Streamlit 25 Punkte]\n  C --> R[Repo-Archiv/Codex]\n  C --> S[Session: Rat/Council/Vault/Register]\n  C --> Z[Zeithash-Kette Chronik/WORM]\n  C -. HTTP Status .-> B[Backend Render]\n  C -. 0 Peers .-> P[Peer-Swarm nicht verbunden]\n  C -. API Live JSON .-> V[Vercel Bibliothek notebook/drive/normen]\n  C -. GOOGLE_API_KEY aus Secrets .-> G[Gemini API]", language="text")
     st.download_button("Matrix CSV", csv_bytes([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], ["punkt", "typ", "quelle", "persistenz"]), file_name="architektur-matrix.csv")
 
 # Punkt 24 Notebook-Register und Fusszeile folgen unte
@@ -742,95 +746,7 @@ elif nav.startswith("24"):
                        json.dumps(export, indent=2, ensure_ascii=False),
                        file_name="notebook-register-live-aggregate.json")
 
-# Punkt 25 Gemini API und Fusszeile folgen unten.
-
 elif nav.startswith("25"):
-    import os
-    honest("Gemini API: GOOGLE_API_KEY wird nur aus Streamlit Secrets oder Umgebungsvariable gelesen. Kein Key im Code, kein Key im Repo, kein Key im Zeithash-Log. Ohne Key: ehrlicher FEHLT-Status, kein Fake-Call.")
-
-    def _gemini_key():
-        try:
-            wert = st.secrets.get("GOOGLE_API_KEY")
-        except Exception:
-            wert = None
-        if wert and str(wert).strip():
-            return str(wert).strip(), "Streamlit Secrets"
-        wert = os.environ.get("GOOGLE_API_KEY", "").strip()
-        if wert:
-            return wert, "Umgebungsvariable (Env)"
-        return "", "nicht gesetzt"
-
-    gemini_key, key_quelle = _gemini_key()
-    c1, c2, c3 = st.columns(3)
-    c1.metric("GOOGLE_API_KEY", "GESETZT" if gemini_key else "FEHLT")
-    c2.metric("Key-Quelle", key_quelle)
-    modell = c3.selectbox("Gemini-Modell", ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-2.0-flash"])
-    if not gemini_key:
-        st.error("EHRLICHER STATUS: GOOGLE_API_KEY fehlt - Gemini ist noch nicht live. Es wird kein API-Call gesendet und keine Antwort erfunden.")
-        st.markdown("**Ready-Signal fuer Thomas:** Key in Google AI Studio erstellen, dann in Streamlit Cloud unter App Settings > Secrets eintragen und App rebooten. Lokal alternativ als Umgebungsvariable `GOOGLE_API_KEY` setzen.")
-        st.code('GOOGLE_API_KEY = "HIER_EIGENEN_KEY_EINTRAGEN"', language="toml")
-        if not st.session_state.get("gemini_missing_logged"):
-            log("GEMINI-API", "status=FEHLT quelle=nicht-gesetzt call=keiner fake=nein")
-            st.session_state["gemini_missing_logged"] = True
-    else:
-        st.success(f"GOOGLE_API_KEY gesetzt (Quelle: {key_quelle}). Key wird nicht angezeigt und nicht geloggt.")
-    prompt = st.text_area("Prompt an Gemini", "Antworte in einem kurzen Satz: Bist du live erreichbar?", height=90)
-    if st.button("Gemini Live-Test senden"):
-        if not gemini_key:
-            block = log("GEMINI-API", f"status=FEHLT modell={modell} call=abgelehnt fake=nein")
-            st.session_state["gemini_test"] = {"status": "FEHLT", "modell": modell, "ms": 0,
-                                               "antwort": "", "fehler": "GOOGLE_API_KEY fehlt (Secrets/Env). Kein Call gesendet.",
-                                               "zeithash": block["hash"], "block_idx": block["idx"], "zeit": now_iso()}
-        else:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{modell}:generateContent"
-            payload = json.dumps({"contents": [{"parts": [{"text": prompt}]}],
-                                  "generationConfig": {"temperature": 0.2, "maxOutputTokens": 512}}).encode("utf-8")
-            req = urllib.request.Request(url, data=payload, method="POST",
-                                         headers={"Content-Type": "application/json", "x-goog-api-key": gemini_key})
-            t0 = time.time()
-            try:
-                with urllib.request.urlopen(req, timeout=30) as r:
-                    daten = json.loads(r.read().decode("utf-8", "replace"))
-                    status = r.status
-                teile = daten.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-                antwort = "".join(t.get("text", "") for t in teile if isinstance(t, dict)).strip()
-                usage = daten.get("usageMetadata", {})
-                ms = round((time.time() - t0) * 1000)
-                block = log("GEMINI-API", f"status={status} modell={modell} latenz={ms}ms tokens={usage.get('totalTokenCount')} prompt_sha={hashlib.sha256(prompt.encode('utf-8')).hexdigest()[:16]}")
-                st.session_state["gemini_test"] = {"status": status, "modell": modell, "ms": ms, "antwort": antwort,
-                                                   "fehler": "" if antwort else "Leere Antwort von Gemini.", "usage": usage,
-                                                   "zeithash": block["hash"], "block_idx": block["idx"], "zeit": now_iso()}
-            except urllib.error.HTTPError as e:
-                ms = round((time.time() - t0) * 1000)
-                try:
-                    fehler_daten = json.loads(e.read().decode("utf-8", "replace"))
-                    fehler = str(fehler_daten.get("error", {}).get("message", e))[:300]
-                except Exception:
-                    fehler = f"HTTP {e.code}: {e.reason}"[:300]
-                block = log("GEMINI-API", f"status=HTTP{e.code} modell={modell} latenz={ms}ms fehler={fehler[:120]}")
-                st.session_state["gemini_test"] = {"status": f"HTTP {e.code}", "modell": modell, "ms": ms, "antwort": "",
-                                                   "fehler": fehler, "zeithash": block["hash"], "block_idx": block["idx"], "zeit": now_iso()}
-            except Exception as e:
-                ms = round((time.time() - t0) * 1000)
-                fehler = f"{type(e).__name__}: {e}"[:300]
-                block = log("GEMINI-API", f"status=FEHLER modell={modell} latenz={ms}ms fehler={fehler[:120]}")
-                st.session_state["gemini_test"] = {"status": "FEHLER", "modell": modell, "ms": ms, "antwort": "",
-                                                   "fehler": fehler, "zeithash": block["hash"], "block_idx": block["idx"], "zeit": now_iso()}
-        st.rerun()
-    test = st.session_state.get("gemini_test")
-    if test:
-        st.subheader("Gemini-Test-Ergebnis")
-        c1, c2, c3, c4 = st.columns(4)
-        c1.metric("Status", test["status"])
-        c2.metric("Modell", test["modell"])
-        c3.metric("Latenz ms", test["ms"])
-        c4.metric("Zeit (UTC)", test["zeit"])
-        if test.get("antwort"):
-            st.markdown(test["antwort"])
-        if test.get("fehler"):
-            st.error(test["fehler"])
-        if test.get("usage"):
-            st.json(test["usage"])
-        st.code(f"Zeithash-Block: #{test['block_idx']}\nZeithash: {test['zeithash']}\nKettenkopf jetzt: {st.session_state.chain[-1]['hash']}")
+    render_gemini(st, log_fn=log, honest_fn=honest)
 
 st.caption("CENTER - ehrlich statt Fake-Live - Zeithash-Kopf: " + st.session_state.chain[-1]["hash"][:24] + "...")
