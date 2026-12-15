@@ -325,6 +325,45 @@ class TestDatenschutzGate(unittest.TestCase):
                      "Rueckmeldung von Frau von Beispielname"):
             self.assertIn("Personenname", check_datenschutz_gate(text), text)
 
+    def test_generelles_namensverbot_vorname_allein(self):
+        for text in ("Was hat Max gestern gemacht?",
+                     "Anna schreibt einen Brief.",
+                     "Annas Buch liegt hier.",
+                     "Anna-Maria kommt morgen."):
+            self.assertIn("Personenname", check_datenschutz_gate(text), text)
+
+    def test_generelles_namensverbot_namenspaar(self):
+        for text in ("Der Termin mit Mustermann Musterfrau ist morgen.",
+                     "Bitte an Beispielname Musterfrau senden",
+                     "Beispielname Musterfrau hat angerufen.",
+                     "Rueckmeldung von Beispielname von Musterfrau"):
+            self.assertIn("Personenname", check_datenschutz_gate(text), text)
+
+    def test_generelles_namensverbot_titel_und_rolle(self):
+        for text in ("Antwort von Dr. Mustermann erhalten",
+                     "Der Richter Mustermann entscheidet morgen.",
+                     "Zeugin Beispielname sagte aus.",
+                     "Frage an die Staatsanwältin Mustermann"):
+            self.assertIn("Personenname", check_datenschutz_gate(text), text)
+
+    def test_generelles_namensverbot_kontext_und_initiale(self):
+        for text in ("Er heißt Mustermann.",
+                     "Die Person namens Beispielname fehlt.",
+                     "Mein Name ist Mustermann.",
+                     "Schreiben von M. Mustermann liegt vor."):
+            self.assertIn("Personenname", check_datenschutz_gate(text), text)
+
+    def test_normale_fragen_ohne_namen_gehen_durch(self):
+        for text in ("Was ist Datenschutz?",
+                     "Erkläre das Grundgesetz.",
+                     "Was macht ein Finanzamt?",
+                     "Was ist heute aktuell wichtig? Nenne Quellen.",
+                     "Erkläre Künstliche Intelligenz kurz.",
+                     "Was steht im Bürgerlichen Gesetzbuch?",
+                     "Wie funktioniert Google Search?",
+                     "Nenne z. B. Datenschutz als Thema."):
+            self.assertEqual(check_datenschutz_gate(text), [], text)
+
     def test_langes_dokument_blockiert(self):
         self.assertIn("Originaldokument", check_datenschutz_gate("x" * 2001))
         self.assertIn("Originaldokument",

@@ -102,6 +102,184 @@ _GATE_MUSTER = [
         r"[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?\b")),
 ]
 
+# --- Generelles Namensverbot (Anordnung 2026-12-15) ---------------------
+# Kein Personenname an Gemini, egal in welcher Form. Heuristik:
+# 1. Haeufige Vornamen (oeffentliche Liste, keine privaten Namen)
+#    als eigenstaendiges grossgeschriebenes Wort blockieren.
+#    Mehrdeutige Woerter, die zugleich normale Substantive sind
+#    (z. B. Rose, Wolf, Ernst, Mark), sind bewusst ausgelassen.
+# 2. Namenspaar: zwei aufeinanderfolgende grossgeschriebene Woerter
+#    (Vor- + Nachname, auch mit Bindestrich/Adelspartikel), ausser
+#    erlaubten Wendungen und Sach-/Rechtsbegriffen (Allowlist).
+# 3. Titel/Rolle + Name, 4. Kontext (heisst/genannt/namens/Name ist),
+#    5. Initiale + Nachname.
+# Ehrliche Grenze: ein unbekannter einzelner Nachname ohne Kontext
+# kann durchrutschen; das DATENSCHUTZ_NAMEN-Secret bleibt die
+# private Ergaenzung.
+
+_VORNAMEN = frozenset("""
+    Anna Maria Marie Sophie Sophia Emma Mia Hannah Emilia Lina Ella Lea
+    Lena Leonie Johanna Clara Laura Julia Lisa Sarah Nina Jana Katharina Christina
+    Sabine Susanne Petra Monika Andrea Stefanie Melanie Nicole Sandra Anja Katrin Silke
+    Birgit Heike Gabriele Martina Daniela Vanessa Jessica Jennifer Michelle Nadine Simone Alexandra
+    Franziska Viktoria Elisabeth Natalie Zoe Alina Amelie Annika Charlotte Elisa Emily Fiona
+    Greta Ida Jule Lotta Luisa Magdalena Maja Mara Mathilda Melina Mira Nele
+    Nora Paula Pia Ronja Stella Tamara Thea Valentina Elena Lucia Sofia Natalia
+    Fatima Zeynep Layla Yasmin Nadia Leila Selin Elif Max Paul Leon Jonas
+    Elias Noah Ben Finn Felix Luis Louis Luca Lukas Tim Jan Tom
+    David Simon Fabian Tobias Sebastian Alexander Maximilian Philipp Florian Michael Andreas Stefan
+    Christian Markus Martin Peter Wolfgang Klaus Jürgen Hans Karl Otto Franz Anton
+    Christoph Dominik Erik Ingo Jens Johannes Jonathan Julian Julius Kai Kevin Kilian
+    Lars Lennart Leo Leopold Levin Linus Lorenz Malte Manuel Marcel Marco Mario
+    Marius Marvin Matthias Moritz Nick Nico Niklas Nils Oliver Oskar Pascal Patrick
+    Rafael Rainer Ralf Raphael Rene Richard Robert Robin Ruben Samuel Sascha Silas
+    Sven Theodor Theo Till Timo Tristan Ulrich Valentin Viktor Yannick James John
+    William Charles Henry Edward Arthur Albert Alfred Andrew Anthony Brian Carl Carlos
+    Diego Fernando Francisco Gabriel Giuseppe Giovanni Ivan Javier Jorge Jose Juan Miguel
+    Pablo Pedro Pierre Piotr Sergei Vladimir Yuri Ali Mehmet Mustafa Ahmed Mohammed
+    Emre Yusuf Ibrahim Hassan Omar Karim Samir Khaled Tariq Bilal Mert Kerem
+    Onur Murat Kemal Orhan Cem Efe Arda Eren Kaan
+""".split())
+
+_VORNAME_MUSTER = re.compile(
+    r"\b(?:" + "|".join(sorted(_VORNAMEN, key=len, reverse=True)) + r")s?\b")
+
+# Sach-/Rechts-/Systembegriffe: ein Namenspaar mit einem dieser
+# Woerter ist kein Personenname (z. B. "Buergerliches Gesetzbuch",
+# "Kuenstliche Intelligenz", "Google Search").
+_SACHBEGRIFFE = frozenset("""
+    Datenschutz Grundgesetz Finanzamt Quelle Quellen Intelligenz Recht Rechte
+    Gesetz Gesetze Gesetzbuch Artikel Absatz Paragraph Verfassung Gericht
+    Gerichte Verfahren Entscheidung Beschluss Urteil Klage Antrag Frist Kosten
+    Steuer Steuern Einkommen Rente Versicherung Vertrag Kündigung Wohnung
+    Arbeit Gesundheit Krankheit Pflege Familie Kind Kinder Schule Bildung
+    Umwelt Klima Energie Wirtschaft Politik Geschichte Wissenschaft Technik
+    Internet Computer Software Daten Sicherheit Freiheit Demokratie Staat Bund
+    Land Länder Stadt Gemeinde Bürger Bürgerin Mensch Menschen Leben Welt
+    Zeit Jahr Jahre Monat Monate Woche Wochen Tag Tage Heute Morgen Abend
+    Nacht Wetter Nachrichten Informationen Information Beispiel Beispiele
+    Frage Fragen Antwort Antworten Text Texte Buch Bücher Sprache Deutsch
+    Englisch Deutschland Berlin Europa Januar Februar März April Mai Juni
+    Juli August September Oktober November Dezember Montag Dienstag Mittwoch
+    Donnerstag Freitag Samstag Sonntag Frühling Sommer Herbst Winter
+    Weihnachten Ostern Neujahr Geburtstag Thema Themen Bereich Art Weise Form
+    Fall Fälle Sache Punkt Teil Teile Seite Kapitel Abschnitt Nummer Zahl
+    Wert Preis Euro Prozent Meter Kilometer Stunde Stunden Minute Minuten
+    Sekunde Sekunden Uhr Datum Termin Termine Ort Orte Strafrecht Zivilrecht
+    Verwaltungsrecht Verfassungsrecht Arbeitsrecht Sozialrecht Steuerrecht
+    Familienrecht Erbrecht Mietrecht Schadensersatz Schmerzensgeld Unterhalt
+    Sorgerecht Betreuung Vollmacht Testament Erbe Eigentum Besitz Forderung
+    Anspruch Ansprüche Pflicht Pflichten Grundrechte Menschenrechte
+    Rechtsstaat Gewaltenteilung Bundesstaat Föderalismus Parlament Regierung
+    Ministerium Behörde Behörden Amt Ämter Polizei Feuerwehr Universität
+    Hochschule Bibliothek Archiv Akte Akten Dokument Dokumente Brief Briefe
+    Schreiben Mail Code Codes Test Tests Datei Dateien Ordner System Systeme
+    Programm Programme Funktion Funktionen Key Token Server Datenbank
+    Datenbanken Google Gemini Streamlit Secrets Cloud Search Grounding Gate
+    Center Dashboard Notebook Notebooks Register Stahlfurt Anonymisierer
+    Prompt Prompts Chat App Apps Website Online Dank Tag Abend Morgen
+    Staatsanwaltschaft Generalstaatsanwaltschaft Oberlandesgericht Landgericht
+    Amtsgericht Bundesverfassungsgericht Bundesgerichtshof
+    Bundesverwaltungsgericht Oberverwaltungsgericht Verwaltungsgericht
+    Landessozialgericht Sozialgericht Arbeitsgericht Landesarbeitsgericht
+    Polizeipraesidium Polizeipräsidium Künstliche Kuenstliche Öffentliche
+    Öffentliches Bürgerliche Bürgerliches Deutsche Deutscher Deutsches
+    Europäische Europäisches Internationale Soziale Soziales Allgemeine
+    Allgemeines Besondere Besonderes Neue Neues Aktuelle Aktuelles Wichtige
+    Wichtiges Große Kleine Erste Zweite Dritte Letzte Nächste Weitere Andere
+    Eigene Gesamte Ganze Eins Zwei Drei Vier Fünf Sechs Sieben Acht Neun Zehn
+    Elf Zwölf
+""".split())
+
+_ERLAUBTE_WENDUNGEN = frozenset({
+    "Google Search", "Streamlit Secrets", "Streamlit Cloud",
+    "Datenschutz Gate", "Google Gemini", "Künstliche Intelligenz",
+    "Bürgerliches Gesetzbuch", "Öffentliches Recht", "Guten Morgen",
+    "Guten Tag", "Guten Abend", "Frohe Weihnachten", "Alles Gute",
+    "Vielen Dank",
+})
+
+# Satzanfang: grossgeschriebene Verben/Fragewoerter/Artikel sind kein
+# Name ("Nenne Quellen", "Erklaere Photosynthese").
+_SATZANFANG_ERLAUBT = frozenset("""
+    Was Wie Warum Weshalb Wann Wo Wer Wen Wem Wessen Welche Welcher Welches
+    Erkläre Erklaere Nenne Liste Zeige Schreibe Erstelle Fasse Gib Mache Mach
+    Prüfe Pruefe Vergleiche Beschreibe Definiere Übersetze Uebersetze Rechne
+    Berechne Suche Finde Sage Sag Hilf Kannst Könntest Koenntest Ist Sind Hat
+    Haben Gibt Bitte Danke Hallo Guten Frohe Alles Viel Viele Jeder Jede Kein
+    Keine Mein Meine Dein Deine Seine Ihre Unser Unsere Dieser Diese Dieses
+    Der Die Das Den Dem Des Ein Eine Einen Einem Einer Und Oder Aber Auch
+    Noch Nur Schon Heute Morgen Gestern Jetzt Dann Danach Zuerst Außerdem
+    Ausserdem Zum Zur Im Am An In Von Mit Für Fuer Über Ueber Unter Nach Vor
+    Bei Aus Durch Gegen Ohne Um Als Wenn Weil Dass Ob So Sehr Mehr Weniger
+    Gut Besser Wichtig Aktuell
+""".split())
+
+_WORT_MUSTER = re.compile(
+    r"[A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)*")
+
+_TITEL_ROLLEN_MUSTER = re.compile(
+    r"\b(?:Dr|Prof|Doktor|Professor|Professorin|Richter|Richterin|"
+    r"Staatsanwalt|Staatsanwältin|Staatsanwaeltin|Anwalt|Anwältin|"
+    r"Anwaeltin|Zeuge|Zeugin|Kläger|Klaeger|Klägerin|Beklagte|Beklagter|"
+    r"Angeklagte|Angeklagter|Beschuldigte|Beschuldigter|Geschädigte|"
+    r"Geschädigter|Antragsteller|Antragstellerin|Beschwerdeführer|"
+    r"Beschwerdeführerin|Gutachter|Gutachterin|Sachbearbeiter|"
+    r"Sachbearbeiterin|Polizist|Polizistin|Beamter|Beamtin|"
+    r"Bürgermeister|Bürgermeisterin|Notar|Notarin|Arzt|Ärztin|Aerztin|"
+    r"Vorsitzender|Vorsitzende|Vorsitzenden)\.?\s+"
+    r"(?:(?:Dr|Prof)\.?\s+)?(?:med\.?\s+)?"
+    r"(?:von\s+|van\s+|de\s+)?"
+    r"([A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?)")
+
+_NAMENSKONTEXT_MUSTER = re.compile(
+    r"\b(?i:heißt|heisst|genannt|namens|name\s+(?:ist|lautet)|"
+    r"vorname\s+(?:ist|lautet)|nachname\s+(?:ist|lautet)|mit\s+namen)\s+"
+    r"(?:(?:Herr|Frau|Herrn)\s+)?(?:von\s+|van\s+|de\s+)?"
+    r"([A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?)")
+
+_INITIALE_MUSTER = re.compile(
+    r"\b[A-ZÄÖÜ]\.\s+([A-ZÄÖÜ][a-zäöüß]+(?:-[A-ZÄÖÜ][a-zäöüß]+)?)")
+
+
+def _ist_sachbegriff(wort):
+    return wort in _SACHBEGRIFFE or wort.split("-")[0] in _SACHBEGRIFFE
+
+
+def _hat_personenname(text):
+    """Generelles Namensverbot: True, wenn ein Personenname erkannt wird."""
+    if _VORNAME_MUSTER.search(text):
+        return True
+    for muster in (_TITEL_ROLLEN_MUSTER, _NAMENSKONTEXT_MUSTER):
+        for treffer in muster.finditer(text):
+            if not _ist_sachbegriff(treffer.group(1)):
+                return True
+    for treffer in _INITIALE_MUSTER.finditer(text):
+        # Abkuerzungen wie "z. B. Datenschutz" sind keine Initiale.
+        if re.search(r"(?:^|\s)[a-zäöüß]\.\s*$", text[:treffer.start()]):
+            continue
+        if not _ist_sachbegriff(treffer.group(1)):
+            return True
+    woerter = list(_WORT_MUSTER.finditer(text))
+    for erstes, zweites in zip(woerter, woerter[1:]):
+        dazwischen = text[erstes.end():zweites.start()]
+        if not (re.fullmatch(r" +", dazwischen)
+                or re.fullmatch(r"\s+(?:von|van|de|zu|ten|ter)\s+",
+                                dazwischen)):
+            continue
+        wort1, wort2 = erstes.group(0), zweites.group(0)
+        if f"{wort1} {wort2}" in _ERLAUBTE_WENDUNGEN:
+            continue
+        if _ist_sachbegriff(wort1) or _ist_sachbegriff(wort2):
+            continue
+        davor = text[:erstes.start()].rstrip()
+        satzanfang = not davor or davor[-1] in ".!?:;\"'„("
+        if satzanfang and wort1 in _SATZANFANG_ERLAUBT:
+            continue
+        return True
+    return False
+
+
 GATE_MAX_ZEICHEN = 2000
 GATE_MAX_ZEILEN = 40
 
@@ -118,6 +296,8 @@ def check_datenschutz_gate(prompt, extra_namen=None):
     for kategorie, muster in _GATE_MUSTER:
         if kategorie not in kategorien and muster.search(text):
             kategorien.append(kategorie)
+    if "Personenname" not in kategorien and _hat_personenname(text):
+        kategorien.append("Personenname")
     for name in extra_namen or []:
         name = str(name).strip()
         if name and re.search(r"\b" + re.escape(name) + r"\b", text, re.I):
@@ -544,8 +724,10 @@ def render_gemini(st, log_fn=None, honest_fn=None):
                 "Key nur im Header aus Streamlit Secrets. Prompt mit "
                 "echter Berlin-Zeit; Google-Search-Grounding nur dann "
                 "als geprueft ausgewiesen, wenn Quellen zurueckkommen. "
-                "Datenschutz-Gate aktiv: Gesundheitsdaten, Namen "
-                "(Herr/Frau + Nachname), Behoerden (StA, OLG usw.), "
+                "Datenschutz-Gate aktiv: generelles Namensverbot "
+                "(kein Personenname, egal ob Vorname, Namenspaar, "
+                "Titel/Rolle + Name oder Herr/Frau + Nachname), "
+                "Gesundheitsdaten, Behoerden (StA, OLG usw.), "
                 "Aktenzeichen und Originaldokumente werden vor jedem "
                 "Call blockiert (Stahlfurt-Anonymisierer B-01..B-13, 001..034)."
             )
