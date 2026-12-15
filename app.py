@@ -23,7 +23,7 @@ from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
-st.set_page_config(page_title="CENTER :: Streamlit Console - YGGDRASIL_OS", layout="wide", initial_sidebar_state="expanded")
+st.set_page_config(page_title="b6_sys Komponenten", layout="wide", initial_sidebar_state="expanded")
 
 BACKEND_DEFAULT = "https://aragon-backend-api.onrender.com"
 REPO_URL = "https://github.com/86102262471878081179/b6_sys-cockpit-quelle"
