@@ -218,8 +218,8 @@ class TestCallGeminiOhneNetz(unittest.TestCase):
     def test_grounding_abgelehnt_ehrlicher_fallback(self):
         calls = []
         error_body = json.dumps({"error": {
-            "code": 400, "status": "INVALID_ARGUMENT",
-            "message": "google_search tool is not supported for this model.",
+            "code": 429, "status": "RESOURCE_EXHAUSTED",
+            "message": "You exceeded your current quota, please check your plan.",
         }})
         ok_body = json.dumps({"candidates": [
             {"content": {"parts": [{"text": "Ohne Suche."}]}}]})
@@ -229,7 +229,7 @@ class TestCallGeminiOhneNetz(unittest.TestCase):
             calls.append(payload)
             if len(calls) == 1:
                 raise urllib.error.HTTPError(
-                    req.full_url, 400, "Bad Request", None,
+                    req.full_url, 429, "Too Many Requests", None,
                     io.BytesIO(error_body.encode("utf-8")))
             return FakeResponse(200, ok_body)
 
