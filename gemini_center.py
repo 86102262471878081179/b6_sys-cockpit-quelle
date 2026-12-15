@@ -113,6 +113,9 @@ _GATE_MUSTER = [
 #    erlaubten Wendungen und Sach-/Rechtsbegriffen (Allowlist).
 # 3. Titel/Rolle + Name, 4. Kontext (heisst/genannt/namens/Name ist),
 #    5. Initiale + Nachname.
+# Erlaubte Personenform ist nur Anrede + erster Buchstabe
+# ("Herr M.", "Frau S.") - diese Form passiert das Gate. Folgt auf
+# die Initiale aber ein voller Nachname, bleibt es blockiert.
 # Ehrliche Grenze: ein unbekannter einzelner Nachname ohne Kontext
 # kann durchrutschen; das DATENSCHUTZ_NAMEN-Secret bleibt die
 # private Ergaenzung.
@@ -252,14 +255,24 @@ def _hat_personenname(text):
         return True
     for muster in (_TITEL_ROLLEN_MUSTER, _NAMENSKONTEXT_MUSTER):
         for treffer in muster.finditer(text):
+            # "heisst Herr M." ist die erlaubte Initialen-Form.
+            if treffer.group(1) in ("Herr", "Herrn", "Frau"):
+                continue
             if not _ist_sachbegriff(treffer.group(1)):
                 return True
     for treffer in _INITIALE_MUSTER.finditer(text):
         # Abkuerzungen wie "z. B. Datenschutz" sind keine Initiale.
         if re.search(r"(?:^|\s)[a-zäöüß]\.\s*$", text[:treffer.start()]):
             continue
-        if not _ist_sachbegriff(treffer.group(1)):
-            return True
+        if _ist_sachbegriff(treffer.group(1)):
+            continue
+        # Erlaubt: Anrede + nur Initiale ("Herr M.", "Frau S."), wenn
+        # danach ein neuer Satz/eine Wendung folgt. Folgt ein voller
+        # Nachname ("Frau S. Mustermann"), bleibt es blockiert.
+        if (re.search(r"\b(?:Herr|Herrn|Frau)\s+$", text[:treffer.start()])
+                and treffer.group(1) in _SATZANFANG_ERLAUBT):
+            continue
+        return True
     woerter = list(_WORT_MUSTER.finditer(text))
     for erstes, zweites in zip(woerter, woerter[1:]):
         dazwischen = text[erstes.end():zweites.start()]
@@ -726,7 +739,9 @@ def render_gemini(st, log_fn=None, honest_fn=None):
                 "als geprueft ausgewiesen, wenn Quellen zurueckkommen. "
                 "Datenschutz-Gate aktiv: generelles Namensverbot "
                 "(kein Personenname, egal ob Vorname, Namenspaar, "
-                "Titel/Rolle + Name oder Herr/Frau + Nachname), "
+                "Titel/Rolle + Name oder Herr/Frau + Nachname; "
+                "Personen nur als Herr/Frau + erster Buchstabe, "
+                "z. B. Herr M.), "
                 "Gesundheitsdaten, Behoerden (StA, OLG usw.), "
                 "Aktenzeichen und Originaldokumente werden vor jedem "
                 "Call blockiert (Stahlfurt-Anonymisierer B-01..B-13, 001..034)."

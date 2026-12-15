@@ -353,6 +353,21 @@ class TestDatenschutzGate(unittest.TestCase):
                      "Schreiben von M. Mustermann liegt vor."):
             self.assertIn("Personenname", check_datenschutz_gate(text), text)
 
+    def test_anrede_nur_initiale_erlaubt(self):
+        # Erlaubte Form: Herr/Frau + erster Buchstabe, kein voller Name.
+        for text in ("Brief an Herrn M. und Frau S. schreiben.",
+                     "Herr M. hat angerufen.",
+                     "Frau S. Der Termin ist morgen.",
+                     "Die Person heißt Herr M."):
+            self.assertEqual(check_datenschutz_gate(text), [], text)
+
+    def test_voller_name_trotz_initiale_blockiert(self):
+        for text in ("Herr Mustermann hat angerufen.",
+                     "Frau Musterfrau hat angerufen.",
+                     "M. Mustermann hat angerufen.",
+                     "Frau S. Mustermann kam gestern."):
+            self.assertIn("Personenname", check_datenschutz_gate(text), text)
+
     def test_normale_fragen_ohne_namen_gehen_durch(self):
         for text in ("Was ist Datenschutz?",
                      "Erkläre das Grundgesetz.",
