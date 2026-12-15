@@ -14,7 +14,6 @@ import os
 import json
 import time
 import hashlib
-import random
 import sqlite3
 import httpx
 import websocket
@@ -27,188 +26,192 @@ import streamlit.components.v1 as components
 # ABSCHNITT 2: PAGE CONFIG
 # ─────────────────────────────────────────────────────────────────────────────
 st.set_page_config(
-    page_title="YGGDRASIL_OS :: Sovereign Cockpit",
+    page_title="CENTER :: Streamlit Console — YGGDRASIL_OS",
     page_icon="⚫",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-# ─────────────────────────────────────────────────────────────────────────────
-# ABSCHNITT 3: HIGH-END CSS (vollständig ausgeschrieben)
-# ─────────────────────────────────────────────────────────────────────────────
+# ============================================================
+# ABSCHNITT 3: CENTER TOXIC HIGH-END DESIGN (nur Darstellung)
+# Schwarz · Toxic Green · Acid Yellow · Warning Red · Gold
+# Logik, Daten, Secrets und Siegel bleiben unveraendert.
+# ============================================================
 st.markdown("""
 <style>
-    /* ── Basis App ── */
-    .stApp {
-        background: radial-gradient(circle at 50% 0%, #0a122a 0%, #03050a 100%);
-        color: #d0d0e0;
-        font-family: 'JetBrains Mono', monospace;
-    }
-
-    /* ── Headers ── */
-    .main-header {
-        font-size: 2.6rem;
-        color: #00e5ff;
-        text-align: center;
-        font-weight: 900;
-        text-shadow: 0 0 20px rgba(0, 229, 255, 0.6);
-        margin-bottom: 5px;
-        letter-spacing: 2px;
-    }
-    .sub-header {
-        font-size: 1rem;
-        color: #b800ff;
-        text-align: center;
-        margin-bottom: 25px;
-        font-weight: bold;
-        text-transform: uppercase;
-        letter-spacing: 1.5px;
-    }
-
-    /* ── Metric Cards ── */
-    .metric-card {
-        background: rgba(10, 20, 40, 0.7);
-        border: 1px solid #00e5ff;
-        padding: 20px;
-        border-radius: 12px;
-        text-align: center;
-        box-shadow: 0 0 15px rgba(0, 229, 255, 0.15);
-        backdrop-filter: blur(10px);
-    }
-    .metric-value {
-        font-size: 2rem;
-        font-weight: bold;
-        color: #00e5ff;
-        text-shadow: 0 0 10px #00e5ff;
-    }
-    .metric-label {
-        font-size: 0.85rem;
-        color: #80c0ff;
-        text-transform: uppercase;
-        letter-spacing: 1.5px;
-    }
-
-    /* ── Seal Box ── */
-    .seal-box {
-        background-color: #0a0f1a;
-        border: 1px solid #00e5ff;
-        padding: 15px;
-        border-radius: 8px;
-        font-family: monospace;
-        font-size: 0.9rem;
-        color: #00e5ff;
-        margin-top: 15px;
-        box-shadow: 0 0 10px rgba(0, 229, 255, 0.1);
-    }
-
-    /* ── Verdict Box ── */
-    .verdict-box {
-        background-color: #2a0000;
-        border: 2px solid #ff0000;
-        padding: 25px;
-        border-radius: 8px;
-        text-align: center;
-        color: #fff;
-        font-weight: bold;
-        margin-top: 20px;
-        box-shadow: 0 0 20px rgba(255, 0, 0, 0.3);
-    }
-
-    /* ── Lore Boxes ── */
-    .lore-box {
-        background: #0a0f1a;
-        border-left: 4px solid #00e5ff;
-        padding: 15px;
-        margin-bottom: 12px;
-        border-radius: 0 8px 8px 0;
-    }
-    .lore-box h4 {
-        color: #00e5ff;
-        margin: 0 0 5px 0;
-    }
-
-    /* ── Chronicle (WORM Log) ── */
-    .chronicle {
-        background: #000;
-        border-left: 3px solid #00ff00;
-        padding: 10px 15px;
-        margin: 5px 0;
-        font-family: monospace;
-        font-size: 0.85rem;
-        border-radius: 4px;
-    }
-    .chronicle-ALERT {
-        border-left-color: #ff0000;
-        color: #ff8888;
-    }
-    .chronicle-EXEC {
-        border-left-color: #ffd700;
-        color: #ffe066;
-    }
-    .chronicle-INGRESS {
-        border-left-color: #00e5ff;
-        color: #80f0ff;
-    }
-    .chronicle-WORM {
-        border-left-color: #00ff00;
-        color: #88ff88;
-    }
-    .chronicle-KILL {
-        border-left-color: #ff00ff;
-        color: #ff88ff;
-        background: #1a001a;
-    }
-
-    /* ── Doc Output ── */
-    .doc-output {
-        background: #0d0d1a;
-        border: 1px solid #d4af37;
-        padding: 20px;
-        border-radius: 6px;
-        font-family: 'Times New Roman', serif;
-        font-size: 0.95rem;
-        white-space: pre-wrap;
-        line-height: 1.6;
-    }
-
-    /* ── HUD Overlay ── */
-    .hud-overlay {
-        position: fixed;
-        top: 10px;
-        right: 20px;
-        background: #05050a;
-        padding: 10px 20px;
-        border: 1px solid #333;
-        border-left: 3px solid #00e5ff;
-        border-radius: 5px;
-        font-family: monospace;
-        z-index: 9999;
-        color: #ffd700;
-        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
-    }
-
-    /* ── Buttons ── */
-    .stButton > button {
-        background-color: #0a122a;
-        color: #00e5ff;
-        border: 1px solid #00e5ff;
-        border-radius: 4px;
-        transition: all 0.3s;
-    }
-    .stButton > button:hover {
-        background-color: #00e5ff;
-        color: #000;
-    }
-
-    /* ── Health Indicators ── */
-    .health-ok {
-        color: #00ff88;
-        font-weight: bold;
-    }
-    .health-bad {
-        color: #ff4444;
-        font-weight: bold;
-    }
+:root{
+  --center-black:#000000; --center-panel:#050805; --center-panel-2:#0a0d05;
+  --toxic:#39ff14; --toxic-dim:#17b978; --acid:#d8ff00; --warn:#ff1e1e;
+  --gold:#d4af37; --gold-bright:#ffd700; --ink:#eaffea; --muted:#a8c8a8;
+}
+html, body, .stApp, [data-testid="stAppViewContainer"]{
+  background:
+    radial-gradient(900px 420px at 12% -5%, rgba(57,255,20,.16), transparent 60%),
+    radial-gradient(800px 380px at 92% 0%, rgba(212,175,55,.14), transparent 55%),
+    radial-gradient(700px 500px at 50% 115%, rgba(255,30,30,.10), transparent 60%),
+    linear-gradient(180deg,#000 0%,#020402 55%,#000 100%) !important;
+  color:var(--ink) !important;
+}
+[data-testid="stHeader"]{background:transparent !important;}
+.block-container{max-width:1520px; padding-top:1.1rem; padding-bottom:3rem;}
+[data-testid="stSidebar"]{
+  background:linear-gradient(180deg,#000 0%,#041004 55%,#0a0800 100%) !important;
+  border-right:2px solid var(--toxic);
+  box-shadow:8px 0 32px rgba(57,255,20,.18);
+}
+[data-testid="stSidebar"] *{color:var(--ink);}
+[data-testid="stSidebar"] h1{
+  color:var(--toxic) !important; letter-spacing:.14em; text-transform:uppercase;
+  text-shadow:0 0 18px rgba(57,255,20,.65);
+}
+h1{color:var(--toxic) !important; letter-spacing:.06em; text-transform:uppercase;
+   text-shadow:0 0 22px rgba(57,255,20,.45);}
+h2{color:var(--acid) !important; letter-spacing:.04em;
+   border-bottom:1px solid rgba(216,255,0,.45); padding-bottom:.35rem;}
+h3{color:var(--gold-bright) !important; letter-spacing:.03em;}
+p, li, label, .stMarkdown{color:var(--ink);}
+a{color:var(--acid) !important;} a:hover{color:var(--gold-bright) !important;}
+.health-ok{color:var(--toxic);font-weight:800;}
+.health-bad{color:var(--warn);font-weight:800;}
+.mermaid{background:#000;border:1px solid var(--toxic);padding:1rem;overflow-x:auto;}
+::selection{background:var(--acid); color:#000;}
+:focus-visible{outline:3px solid var(--gold-bright) !important; outline-offset:2px;}
+.center-kicker{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--warn);
+  letter-spacing:.42em; font-size:.78rem; font-weight:800; text-transform:uppercase;}
+.center-header{
+  font-size:clamp(2.6rem,6vw,4.6rem); line-height:.95; font-weight:950;
+  letter-spacing:.10em; margin:.15rem 0 .25rem 0; text-transform:uppercase;
+  background:linear-gradient(92deg,var(--toxic) 0%,var(--acid) 48%,var(--gold-bright) 82%,var(--warn) 115%);
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:drop-shadow(0 0 18px rgba(57,255,20,.45));
+}
+.center-sub{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--muted);
+  letter-spacing:.18em; text-transform:uppercase; font-size:.86rem; margin-bottom:.7rem;}
+.hazard-stripe{height:12px; margin:.55rem 0 .85rem 0; border:1px solid rgba(216,255,0,.7);
+  background:repeating-linear-gradient(45deg,var(--acid) 0 16px,#000 16px 32px,var(--warn) 32px 40px,#000 40px 56px);
+  box-shadow:0 0 18px rgba(216,255,0,.28);}
+.center-strip{display:flex; flex-wrap:wrap; gap:.55rem; margin:.35rem 0 1.1rem 0;}
+.center-chip{
+  font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.82rem; letter-spacing:.06em;
+  color:var(--ink); background:linear-gradient(180deg,#071107,#000);
+  border:1px solid var(--toxic); border-left:6px solid var(--toxic);
+  padding:.48rem .75rem; box-shadow:0 0 14px rgba(57,255,20,.16);
+}
+.center-chip b{color:var(--toxic); font-size:1.02rem;}
+.center-chip.chip-acid{border-color:var(--acid); border-left-color:var(--acid);}
+.center-chip.chip-acid b{color:var(--acid);}
+.center-chip.chip-gold{border-color:var(--gold); border-left-color:var(--gold-bright);}
+.center-chip.chip-gold b{color:var(--gold-bright);}
+.center-chip.chip-red{border-color:var(--warn); border-left-color:var(--warn);}
+.center-chip.chip-red b{color:var(--warn);}
+.honest-note{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--acid);
+  border-left:4px solid var(--acid); background:rgba(216,255,0,.06); padding:.55rem .8rem;}
+.main-header{
+  font-size:clamp(1.9rem,4vw,3rem); font-weight:950; letter-spacing:.07em;
+  text-transform:uppercase; margin:.4rem 0 .2rem 0;
+  background:linear-gradient(92deg,var(--toxic),var(--acid) 55%,var(--gold-bright));
+  -webkit-background-clip:text; background-clip:text; color:transparent;
+  filter:drop-shadow(0 0 14px rgba(57,255,20,.38));
+}
+.sub-header{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--acid);
+  letter-spacing:.14em; text-transform:uppercase; font-size:.92rem; margin-bottom:1rem;}
+.metric-card{
+  background:linear-gradient(180deg,var(--center-panel-2),#000);
+  border:1px solid var(--toxic); border-top:5px solid var(--toxic);
+  padding:1.05rem; margin:.45rem 0; text-align:center;
+  box-shadow:0 0 22px rgba(57,255,20,.14), inset 0 0 24px rgba(57,255,20,.05);
+  transition:transform .18s ease, box-shadow .18s ease;
+}
+.metric-card:hover{transform:translateY(-3px);
+  box-shadow:0 0 30px rgba(216,255,0,.30), inset 0 0 24px rgba(57,255,20,.08);}
+.metric-value{font-size:2.45rem; font-weight:950; color:var(--toxic);
+  text-shadow:0 0 16px rgba(57,255,20,.55); line-height:1.05;}
+.metric-label{font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--acid);
+  letter-spacing:.16em; text-transform:uppercase; font-size:.78rem; margin-top:.35rem;}
+[data-testid="stMetric"]{
+  background:linear-gradient(180deg,#071107,#000); border:1px solid rgba(57,255,20,.75);
+  border-top:4px solid var(--acid); padding:.8rem .9rem;
+  box-shadow:0 0 18px rgba(57,255,20,.13);
+}
+[data-testid="stMetricValue"]{color:var(--toxic) !important; font-weight:900;}
+[data-testid="stMetricLabel"]{color:var(--acid) !important; text-transform:uppercase; letter-spacing:.08em;}
+.seal-box{
+  background:linear-gradient(180deg,#141000,#000); border:3px double var(--gold-bright);
+  color:#ffe9a8; padding:1.1rem; margin:1rem 0;
+  font-family:ui-monospace,Menlo,Consolas,monospace;
+  box-shadow:0 0 28px rgba(212,175,55,.30), inset 0 0 28px rgba(212,175,55,.08);
+}
+.verdict-box{
+  background:linear-gradient(180deg,#1a0000,#000); border:2px solid var(--warn);
+  color:#ffd7d7; padding:1.1rem; margin:1rem 0;
+  box-shadow:0 0 28px rgba(255,30,30,.32);
+}
+.lore-box{background:#070700; border-left:6px solid var(--gold); color:#fff3c4;
+  padding:1rem 1.15rem; margin:.8rem 0; box-shadow:0 0 18px rgba(212,175,55,.16);}
+.doc-box{background:#020402; border:1px solid rgba(57,255,20,.65); color:var(--ink);
+  padding:1rem 1.15rem; margin:.8rem 0;}
+.chronicle-entry, .chronicle{background:#030603; border-left:5px solid var(--toxic);
+  padding:.75rem 1rem; margin:.55rem 0; color:var(--ink);}
+.chronicle-entry.feind{border-left-color:var(--warn); background:#100202;}
+.chronicle-entry.gold{border-left-color:var(--gold-bright); background:#100c00;}
+.hud, .hud-overlay{
+  position:fixed; top:4.4rem; right:1rem; z-index:999;
+  background:rgba(0,0,0,.88); border:1px solid var(--toxic); border-left:6px solid var(--acid);
+  color:var(--ink); padding:.7rem .9rem;
+  font-family:ui-monospace,Menlo,Consolas,monospace; font-size:.78rem; line-height:1.55;
+  box-shadow:0 0 24px rgba(57,255,20,.28); backdrop-filter:blur(6px);
+}
+.stButton>button, .stDownloadButton>button, [data-testid="stFormSubmitButton"]>button{
+  background:linear-gradient(180deg,#071a07,#000) !important; color:var(--toxic) !important;
+  border:1px solid var(--toxic) !important; border-radius:0 !important;
+  font-family:ui-monospace,Menlo,Consolas,monospace; font-weight:800;
+  letter-spacing:.08em; text-transform:uppercase;
+  box-shadow:0 0 14px rgba(57,255,20,.18); transition:all .16s ease;
+}
+.stButton>button:hover, .stDownloadButton>button:hover,
+[data-testid="stFormSubmitButton"]>button:hover{
+  background:var(--acid) !important; color:#000 !important; border-color:var(--acid) !important;
+  box-shadow:0 0 26px rgba(216,255,0,.45);
+}
+button[kind="primary"], [data-testid="baseButton-primary"]{
+  background:linear-gradient(92deg,#2a0000,#000) !important; color:#fff !important;
+  border:1px solid var(--warn) !important; box-shadow:0 0 20px rgba(255,30,30,.35) !important;
+}
+.stTextInput input, .stTextArea textarea, .stNumberInput input,
+[data-baseweb="select"]>div, [data-baseweb="input"]{
+  background:#020402 !important; color:var(--ink) !important;
+  border:1px solid rgba(57,255,20,.75) !important; border-radius:0 !important;
+}
+.stTextInput input:focus, .stTextArea textarea:focus, .stNumberInput input:focus{
+  border-color:var(--acid) !important; box-shadow:0 0 0 2px rgba(216,255,0,.35) !important;
+}
+.stTabs [data-baseweb="tab-list"]{border-bottom:2px solid var(--toxic); gap:.35rem;}
+.stTabs [data-baseweb="tab"]{color:var(--muted); font-family:ui-monospace,Menlo,Consolas,monospace;
+  text-transform:uppercase; letter-spacing:.06em;}
+.stTabs [aria-selected="true"]{color:#000 !important; background:var(--acid) !important; font-weight:900;}
+[data-testid="stExpander"] details{background:#020402; border:1px solid rgba(212,175,55,.65);}
+[data-testid="stDataFrame"], [data-testid="stTable"]{border:1px solid rgba(57,255,20,.65);
+  box-shadow:0 0 18px rgba(57,255,20,.12);}
+[data-testid="stAlert"]{border-left:6px solid var(--acid); background:#070a02; color:var(--ink);}
+[data-testid="stAlert"]>div{background:#070a02 !important; color:var(--ink) !important; border:1px solid var(--toxic);}
+[data-testid="stProgress"]>div>div>div{
+  background:linear-gradient(92deg,var(--toxic),var(--acid),var(--gold-bright)) !important;}
+input[type="checkbox"], input[type="radio"]{accent-color:var(--toxic);}
+code, pre{background:#000 !important; color:var(--toxic) !important;
+  border:1px solid rgba(57,255,20,.45);}
+hr{border-color:rgba(216,255,0,.55) !important;}
+::-webkit-scrollbar{width:11px; height:11px;}
+::-webkit-scrollbar-track{background:#000;}
+::-webkit-scrollbar-thumb{background:linear-gradient(var(--toxic),var(--acid),var(--gold)); border:2px solid #000;}
+@media (max-width:900px){
+  .hud{position:static; margin:.5rem 0;}
+  .center-header{letter-spacing:.05em;}
+  .block-container{padding-left:1rem; padding-right:1rem;}
+}
+@media (prefers-reduced-motion:reduce){
+  *{transition:none !important; animation:none !important;}
+  .metric-card:hover{transform:none;}
+}
 </style>
 """, unsafe_allow_html=True)
 
@@ -327,7 +330,7 @@ def render_sovereign_browser(url: str, height: int = 600):
     html_code = f"""
     <div style="
         background: #0a122a;
-        border: 2px solid #00e5ff;
+        border: 2px solid #39FF14;
         border-radius: 8px;
         overflow: hidden;
         box-shadow: 0 0 20px rgba(0, 229, 255, 0.2);
@@ -350,7 +353,7 @@ def render_sovereign_browser(url: str, height: int = 600):
                 background: #05050a;
                 padding: 5px 15px;
                 border-radius: 4px;
-                color: #00e5ff;
+                color: #39FF14;
                 font-size: 12px;
                 border: 1px solid #1f2933;
                 white-space: nowrap;
@@ -375,11 +378,13 @@ def render_sovereign_browser(url: str, height: int = 600):
 # ─────────────────────────────────────────────────────────────────────────────
 # ABSCHNITT 7: HUD OVERLAY (Immer sichtbar)
 # ─────────────────────────────────────────────────────────────────────────────
+_hud_status = "ISOLIERT" if st.session_state.kill_switch_active else "ACTIVE"
+_hud_color = "#FF1E1E" if st.session_state.kill_switch_active else "#39FF14"
 st.markdown(f"""
 <div class="hud-overlay">
-    SOVEREIGN HUD<br>
-    Seal: <span style="color:#00e5ff;">{st.session_state.auth_seal[:15]}...</span><br>
-    Status: <span style="color:#00ff00;">ACTIVE</span>
+    CENTER HUD<br>
+    Seal: <span style="color:#39FF14;">{st.session_state.auth_seal[:15]}...</span><br>
+    Status: <span style="color:{_hud_color}">{_hud_status}</span>
 </div>
 """, unsafe_allow_html=True)
 
@@ -393,7 +398,9 @@ try:
 except Exception:
     st.sidebar.warning("⚠️ Council-Bild nicht erreichbar.")
 
-st.sidebar.title("BLUE CORE CC")
+st.sidebar.title("☣ CENTER")
+st.sidebar.caption("STREAMLIT CONSOLE · TOXIC HIGH-END")
+st.sidebar.markdown('<div class="center-strip"><span class="center-chip">Python <b>79</b></span><span class="center-chip chip-acid">JavaScript <b>41</b></span></div>', unsafe_allow_html=True)
 st.sidebar.markdown("**Operator**: Odin Ultra Root")
 st.sidebar.markdown("**Kernel**: Schwarzer Punkt")
 st.sidebar.divider()
@@ -428,7 +435,7 @@ nav = st.sidebar.radio("NAVIGATION", [
     "🌐 Sovereign Browser",
     "⚡ API Live Interface",
     "🧬 APEX Graph Engine",
-    "📚 201+ Entitäten Explorer",
+    "📚 Entitäten Explorer",
     "📖 L.S.S. Codex",
     "👻 King_Ghost Vault",
     "🧠 DeepSeek Booster",
@@ -449,11 +456,32 @@ st.sidebar.caption(f"Feindregister: {len(st.session_state.feinde)} Ziele")
 st.sidebar.caption(f"Metriken: {len(st.session_state.metric_history)} Samples")
 
 # ============================================================
+
+# CENTER-Kopf: klare Ueberschrift + ehrliche Session-Zaehler
+_backend_label = "ONLINE" if _ok else "OFFLINE"
+_backend_chip = "center-chip" if _ok else "center-chip chip-red"
+_kill_label = "AKTIV" if st.session_state.kill_switch_active else "AUS"
+_kill_chip = "center-chip chip-red" if st.session_state.kill_switch_active else "center-chip chip-gold"
+st.markdown(f"""
+<div class="center-kicker">☣ Toxic High-End · Streamlit Console</div>
+<div class="center-header">CENTER</div>
+<div class="center-sub">YGGDRASIL_OS · Sovereign Cockpit · ehrliche Zaehler statt Fake-Metriken</div>
+<div class="hazard-stripe"></div>
+<div class="center-strip">
+  <span class="{_backend_chip}">Backend <b>{_backend_label}</b></span>
+  <span class="center-chip">Chronik <b>{len(st.session_state.chronik)}</b></span>
+  <span class="center-chip chip-red">Feinde <b>{len(st.session_state.feinde)}</b></span>
+  <span class="center-chip">Python <b>79</b></span>
+  <span class="center-chip chip-acid">JavaScript <b>41</b></span>
+  <span class="{_kill_chip}">Kill-Switch <b>{_kill_label}</b></span>
+</div>
+""", unsafe_allow_html=True)
+
 # PANEL: OMNI-SHOOTER
 # ============================================================
 if nav == "🏴‍☠️ Omni-Shooter":
     st.markdown('<div class="main-header">🏴‍☠️ BLACK SIX OMNI-SHOOTER</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Code-Archiv · Chat · Export · 74 Module</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-header">Code-Archiv · Chat · Export</div>', unsafe_allow_html=True)
 
     # Mögliche Pfade, wo die Datei liegen könnte
     base = Path(__file__).parent
@@ -797,7 +825,7 @@ elif nav == "🦠 Rule 30 Automaton":
 # ─────────────────────────────────────────────────────────────────────────────
 elif nav == "💀 eBPF Hulk Smash":
     st.markdown('<div class="main-header">💀 eBPF HULK SMASH</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Kernel Syscall Interceptor Simulation</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-header">Kernel Syscall Interceptor — Simulation, kein Messwert</div>', unsafe_allow_html=True)
 
     st.markdown("""
     Der eBPF KrakenGuard überwacht Syscalls. Bei einem Angriff
@@ -823,7 +851,7 @@ elif nav == "💀 eBPF Hulk Smash":
 
     if st.button("Syscall Testen", type="primary", key="ebpf_test"):
         if state == 2:
-            st.error(f"[HULK_SMASH] Intercepted Syscall {syscall} -> Signal 9 Injected (< 65.59 ns)")
+            st.error(f"[HULK_SMASH] Intercepted Syscall {syscall} -> Signal 9 Injected (Simulation, kein Messwert)")
         elif uid != 0 and syscall in (59, 322):
             st.warning(f"[KRAKENGUARD] Container Outbreak Blocked! Syscall: {syscall}, UID: {uid}")
         else:
@@ -1033,9 +1061,9 @@ LIMIT 50
 # ─────────────────────────────────────────────────────────────────────────────
 # ABSCHNITT 19: PANEL — 201+ ENTITÄTEN EXPLORER
 # ─────────────────────────────────────────────────────────────────────────────
-elif nav == "📚 201+ Entitäten Explorer":
+elif nav == "📚 Entitäten Explorer":
     st.markdown('<div class="main-header">📚 REGISTRY MANAGER 📚</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">201+ Entitäten aus der Black Six Matrix</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-header">Auszug dieser Ansicht: 8 Einträge — keine Gesamtzahl behauptet</div>', unsafe_allow_html=True)
 
     tab_table, tab_upload = st.tabs(["📖 Entitäten Tabelle", "📤 CSV Upload"])
 
@@ -1492,7 +1520,7 @@ elif nav == "🔒 WORM Ledger Audit":
     st.markdown('<div class="main-header">🔒 WORM LEDGER AUDIT 🔒</div>', unsafe_allow_html=True)
     st.markdown('<div class="sub-header">Unveränderliche Beweisketten · SHA3-512</div>', unsafe_allow_html=True)
 
-    st.success("✅ SYSTEM STATUS: CLEAN (100% PURITY_SCORE)")
+    st.info("Statische Statusanzeige — keine Live-Integritätsprüfung in dieser Ansicht. Siegelwerte unten unverändert.")
 
     st.markdown(
         '<div class="seal-box">'
@@ -1646,10 +1674,10 @@ elif nav == "🎯 Feindregister":
 # ABSCHNITT 27: PANEL — LIVE-METRIKEN
 # ─────────────────────────────────────────────────────────────────────────────
 elif nav == "📊 Live-Metriken":
-    st.markdown('<div class="main-header">📊 LIVE SYSTEM-METRIKEN</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">WebSocket Live-Stream & Manuelle Samples</div>', unsafe_allow_html=True)
+    st.markdown('<div class="main-header">📊 SESSION-STAND</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-header">Echte Session-Zähler — keine Fake-Metriken</div>', unsafe_allow_html=True)
 
-    tab_ws, tab_manual = st.tabs(["🔴 WebSocket Live-Stream", "📈 Manuelle Samples"])
+    tab_ws, tab_manual = st.tabs(["🔴 WebSocket Live-Stream", "📈 Session-Stand"])
 
     # ── Tab 1: WebSocket ─────────────────────────────────────────
     with tab_ws:
@@ -1685,12 +1713,10 @@ elif nav == "📊 Live-Metriken":
         c1, c2 = st.columns([1, 3])
 
         with c1:
-            if st.button("🔄 Sample erzeugen", type="primary", use_container_width=True, key="metric_sample"):
+            if st.button("🔄 Session-Stand erfassen", type="primary", use_container_width=True, key="metric_sample"):
                 sample = {
                     "idx": len(st.session_state.metric_history),
-                    "throughput": random.randint(250_000, 290_000),
-                    "latency_ns": round(random.uniform(8.5, 10.5), 2),
-                    "blocked": random.randint(380, 420),
+                    "chronik": len(st.session_state.chronik), "feinde": len(st.session_state.feinde), "nachrichten": len(st.session_state.messages),
                     "t": time.strftime("%H:%M:%S"),
                 }
                 st.session_state.metric_history.append(sample)
@@ -1704,31 +1730,31 @@ elif nav == "📊 Live-Metriken":
             if st.session_state.metric_history:
                 last = st.session_state.metric_history[-1]
                 m1, m2, m3 = st.columns(3)
-                m1.metric("Throughput", f"{last['throughput']:,} Tx/s")
-                m2.metric("Latency", f"{last['latency_ns']} ns")
-                m3.metric("Blocked", last["blocked"])
+                m1.metric("Chronik-Einträge (Session)", len(st.session_state.chronik))
+                m2.metric("Feinde (Session)", len(st.session_state.feinde))
+                m3.metric("Nachrichten (Session)", len(st.session_state.messages))
 
         st.divider()
 
         if st.session_state.metric_history:
             df = pd.DataFrame(st.session_state.metric_history).set_index("idx")
 
-            st.subheader("Throughput-Verlauf")
-            st.line_chart(df[["throughput"]])
+            st.subheader("Session-Zähler-Verlauf")
+            _cols = [c for c in ["chronik", "feinde", "nachrichten"] if c in df.columns]
+        st.line_chart(df[_cols]) if _cols else st.caption("Keine Session-Zähler in den Einträgen.")
 
-            st.subheader("Latency-Verlauf (ns)")
-            st.line_chart(df[["latency_ns"]])
-
+        st.subheader("Ältere Einträge ohne Session-Zähler: nur Tabelle")
+    
 # ─────────────────────────────────────────────────────────────────────────────
 # ABSCHNITT 28: PANEL — PEER-SWARM
 # ─────────────────────────────────────────────────────────────────────────────
 elif nav == "🌐 Peer-Swarm":
     st.markdown('<div class="main-header">🌐 PEER-SWARM TOPOLOGIE</div>', unsafe_allow_html=True)
-    st.markdown('<div class="sub-header">Dezentrale Node-Vernetzung</div>', unsafe_allow_html=True)
+    st.markdown('<div class="sub-header">Dezentrale Node-Vernetzung (schematisch, keine Live-Daten)</div>', unsafe_allow_html=True)
 
     c1, c2 = st.columns(2)
-    c1.metric("Aktive Peers", "7", "+2 seit gestern")
-    c2.metric("Swarm-Purity", "100%", "Alle synced")
+    c1.metric("Peer-Verbindung", "Keine Live-Daten")
+    c2.metric("Topologie", "Schematisch")
 
     mermaid_swarm = """
 flowchart LR
@@ -1744,7 +1770,7 @@ flowchart LR
     N4 <--> N5
     N5 <--> N1
     N1 -.-> Q["QUARANTINE (Grummel-Payload)"]
-    style S fill:#00e5ff,color:#000
+    style S fill:#39FF14,color:#000
     style Q fill:#330000,color:#ff0000
     """
     render_mermaid(mermaid_swarm, height=450)
@@ -1840,7 +1866,7 @@ flowchart TB
     GUARD -.->|BLOCK| FAIL["FAIL-CLOSED"]
     REG --> WORM[(WORM Ledger)]
     EBPF["eBPF KrakenGuard"] --> WORM
-    style APEX fill:#00e5ff,color:#000
+    style APEX fill:#39FF14,color:#000
     style WORM fill:#00ff00,color:#000
     style FAIL fill:#ff0000,color:#fff
     """
