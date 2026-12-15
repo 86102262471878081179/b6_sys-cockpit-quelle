@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>⚫ BLACK SIX OMNI-SHOOTER (74 MODULE)</title>
+    <title>⚫ BLACK SIX OMNI-SHOOTER (CODE-ARCHIV)</title>
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.css">
     <style>
         * { box-sizing: border-box; }
@@ -65,11 +65,11 @@
 
 <div class="header">
     <h1>🏴‍☠️ BLACK SIX OMNI-SHOOTER</h1>
-    <p>Φ_LOCKED_ABSOLUTE · 74 MODULE INDEXED</p>
+    <p>Φ_LOCKED_ABSOLUTE · CODE-ARCHIV</p>
 </div>
 
 <div class="tabs">
-    <button class="tab active" onclick="showTab('modules')">📦 Module (74)</button>
+    <button class="tab active" onclick="showTab('modules')">📦 Code-Archiv</button>
     <button class="tab" onclick="showTab('chat')">💬 Chat</button>
     <button class="tab" onclick="showTab('export')">📥 Export</button>
 </div>
@@ -97,7 +97,7 @@
     <div class="chat-box">
         <div class="chat-output" id="chat-output">
             <div class="system">⚡ BLACK SIX OMNI-SHOOTER (v2.6.6.6) geladen.</div>
-            <div class="system">💡 74 Module indexiert. Frage mich nach Modulen, Codes oder der Matrix.</div>
+            <div class="system">💡 Code-Archiv indexiert. Frage mich nach Modulen, Codes oder der Matrix.</div>
         </div>
         <div class="chat-input-row">
             <input type="text" class="chat-input" id="chat-input" placeholder="Frage an die Matrix..." onkeypress="if(event.key==='Enter') sendMessage()">
@@ -110,8 +110,8 @@
 <div class="panel" id="panel-export">
     <div class="export-section">
         <h2>📦 CODE-EXPORT</h2>
-        <p>Lade das gesamte Archiv (alle 74 Module) als Textdatei herunter.</p>
-        <button class="export-master" onclick="exportAll()">⬇ ALLE 74 MODULE EXPORTIEREN</button>
+        <p>Lade das gesamte Archiv (alle Module im Code-Archiv) als Textdatei herunter.</p>
+        <button class="export-master" onclick="exportAll()">⬇ CODE-ARCHIV EXPORTIEREN</button>
     </div>
 </div>
 
@@ -124,7 +124,7 @@
 
 <script>
 // ═══════════════════════════════════════════════════════════════════════════════
-// ALLE 74 MODULE (Struktur & Platzhalter)
+// CODE-ARCHIV: MODULE (Struktur & Platzhalter)
 // ═══════════════════════════════════════════════════════════════════════════════
 const MODULES = [
     // --- PYTHON CORE (12) ---
@@ -211,7 +211,7 @@ const MODULES = [
     { id: "A12", name: "index.json (Produkte)", lang: "json", cat: "Architecture", desc: "Produkt-Registry", code: "{\"products\": []}" },
     { id: "A13", name: "LSS Codex (Buch I-VI)", lang: "markdown", cat: "Architecture", desc: "Das Labyrinth der Seelen", code: "# BUCH I: DIE GENESIS" },
     { id: "A14", name: "council.jpg", lang: "text", cat: "Architecture", desc: "Rat der Schwarzen Liga", code: "[BINARY IMAGE]" },
-    { id: "A15", name: "omni_shooter.html", lang: "html", cat: "Architecture", desc: "Dieser Shooter (74 Module)", code: "[SELF-REFERENCE]" },
+    { id: "A15", name: "omni_shooter.html", lang: "html", cat: "Architecture", desc: "Dieser Shooter (Code-Archiv)", code: "[SELF-REFERENCE]" },
 ];
 
 let activeCategory = 'all';
@@ -306,7 +306,7 @@ function exportAll() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'black_six_matrix_74_modules_' + Date.now() + '.txt';
+    a.download = 'black_six_matrix_code_archiv_' + Date.now() + '.txt';
     a.click();
     URL.revokeObjectURL(url);
 }
