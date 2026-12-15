@@ -624,7 +624,7 @@ elif nav.startswith("24"):
         kontext = nb.get("kontext", {}) if isinstance(nb, dict) else {}
         dagg = drive.get("aggregate", {}) if isinstance(drive, dict) else {}
         register = agg.get("register_eintraege")
-        umbenannt = agg.get("umbenannt_gesamt")
+        umbenannt = agg.get("umbenannt", agg.get("umbenannt_gesamt"))
         normen_anzahl = len(normen) if isinstance(normen, list) else None
         checks = [
             ("Register Soll 133", register, 133),
@@ -656,7 +656,7 @@ elif nav.startswith("24"):
         rechtsgebiete = Counter(n.get("rechtsgebiet", "?") for n in normen if isinstance(n, dict)) if isinstance(normen, list) else Counter()
         return {
             "register": register, "umbenannt": umbenannt,
-            "luecken": agg.get("luecken_ohne_eintrag", []),
+            "luecken": agg.get("luecken", agg.get("luecken_ohne_eintrag", [])),
             "zonen": nb.get("zonen", {}) if isinstance(nb, dict) else {},
             "zonen_summe": nb.get("zonen_summe") if isinstance(nb, dict) else None,
             "stand": nb.get("stand") if isinstance(nb, dict) else None,
@@ -721,7 +721,7 @@ elif nav.startswith("24"):
 
     st.subheader("Zonen Z1-Z6 (Aggregate)")
     if a["zonen"]:
-        st.dataframe([{"zone": k, "eintraege": v} for k, v in a["zonen"].items()], use_container_width=True)
+        st.dataframe(a["zonen"] if isinstance(a["zonen"], list) else [{"zone": k, "eintraege": v} for k, v in a["zonen"].items()], use_container_width=True)
         st.caption(f"Zonen-Summe live: {a['zonen_summe']} (Register: {a['register']})")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Drive-Dateien", a["drive"].get("dateien", "FEHLT"))
@@ -730,8 +730,8 @@ elif nav.startswith("24"):
     c4.metric("Normen live", a["normen_anzahl"] if a["normen_anzahl"] is not None else "FEHLT")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("Quellen (Kontext)", a["kontext"].get("quellen", "-"))
-    c2.metric("Tests Python (Kontext)", a["kontext"].get("tests_python", "-"))
-    c3.metric("Tests JS (Kontext)", a["kontext"].get("tests_js", "-"))
+    c2.metric("Tests Python (Kontext)", (a["kontext"].get("tests") or {}).get("python", a["kontext"].get("tests_python", "-")))
+    c3.metric("Tests JS (Kontext)", (a["kontext"].get("tests") or {}).get("javascript", a["kontext"].get("tests_js", "-")))
     c4.metric("Drive-Duplikate", a["drive"].get("duplikate", "-"))
     if a["drive_typen"]:
         st.subheader("Drive: haeufigste Typen (Aggregate)")
