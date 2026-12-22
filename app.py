@@ -38,7 +38,7 @@ NAV = [
     "11 Entitaeten", "12 Codex", "13 Vault (Session)", "14 DeepSeek Booster-Prompt",
     "15 Council - Abstimmung", "16 WORM-Audit", "17 Chronik",
     "18 Feindregister (lokal)", "19 Live-Metriken 79/41", "20 Peer-Swarm Status",
-    "21 Kill-Switch (Session)", "22 Export", "23 Architektur-Matrix", "24 Notebook-Register 133/118",
+    "21 Kill-Switch (Session)", "22 Export", "23 Architektur-Matrix", "24 Notebook-Register Kern-103 · Extern 1 · Live 104",
     "25 Cybrraria-Anbindung",
 ]
 RAT = ["Thomas (Vorsitz)", "Sitz A - Recht", "Sitz B - Technik", "Sitz C - Forensik", "Sitz D - Archiv", "Sitz E - Ethik"]
@@ -630,7 +630,7 @@ elif nav.startswith("23"):
         ("20 Peer-Swarm Status", "Status", "0 verifiziert", "keine"),
         ("21 Kill-Switch", "Werkzeug", "Session-Flag", "Session"),
         ("22 Export", "Werkzeug", "Session", "JSON/CSV"),
-        ("23 Architektur-Matrix", "Status", "Diese Tabelle", "keine"), ("24 Notebook-Register 133/118", "Status live", "Vercel JSON notebook/drive/normen", "Session/Zeithash"),
+        ("23 Architektur-Matrix", "Status", "Diese Tabelle", "keine"), ("24 Notebook-Register Kern-103 · Extern 1 · Live 104", "Status live", "Vercel JSON notebook/drive/normen", "Session/Zeithash"),
         ("25 Cybrraria-Anbindung", "Werkzeug/API", "Cybrraria ueber Google Gemini REST, Key aus Streamlit Secrets", "Session/Zeithash"),
     ]
     st.dataframe([{"punkt": a, "typ": b, "quelle": c, "persistenz": d} for a, b, c, d in matrix], use_container_width=True)
@@ -639,7 +639,7 @@ elif nav.startswith("23"):
 
 # Punkt 24 Notebook-Register und Fusszeile folgen unte
 elif nav.startswith("24"):
-    honest("Notebook-Register Aggregate 133/118 live von Vercel (notebook/drive/normen JSON). Nur Aggregate: keine privaten Links, keine UUIDs, keine Dateititel, keine Falldetails. Parallel-Fetch, Timeout 6 s, Session-Cache bis Neuabruf.")
+    honest("Notebook-Register: Kern-103 · Extern 1 · Live 104. Aggregate Register-Einträge 133, umbenannt 118, live von Vercel (notebook/drive/normen JSON). Nur Aggregate: keine privaten Links, keine UUIDs, keine Dateititel, keine Falldetails. Parallel-Fetch, Timeout 6 s, Session-Cache bis Neuabruf.")
     ENDPUNKTE = [
         ("notebook", "bibliothek/notebook-register-aggregate.json"),
         ("drive", "bibliothek/drive-index.json"),
