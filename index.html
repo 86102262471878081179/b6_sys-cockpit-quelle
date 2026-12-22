@@ -54,10 +54,10 @@ input,textarea,select{font-family:inherit}
   padding:var(--safe-top) 0 var(--safe-bottom) 0;
 }
 .sidebar{
-  width:260px;flex-shrink:0;background:var(--bg-sidebar);
+  width:260px;flex-shrink:0;background:#0d131b;
   backdrop-filter: var(--glass-blur); -webkit-backdrop-filter: var(--glass-blur);
   border-right:1px solid var(--border);
-  display:flex;flex-direction:column;z-index:100;
+  display:flex;flex-direction:column;z-index:200;
   transition:transform .3s cubic-bezier(.4,0,.2,1);
   box-shadow: 4px 0 24px rgba(0,0,0,0.5);
 }
@@ -1062,6 +1062,18 @@ const KAPITEL = [
 [1,"Einführung und Systematik","Ich verstehe nicht was mit mir geschieht","Wir werden geprüft. Wir haben Angst","Ich muss handlungssicher sein","Wir tragen Verantwortung","Kinderschutz ist staatliche Pflicht. Aber verhältnismäßig"],
 [2,"Die 60-Minuten-Sofort-Triage","Ich spüre die Anspannung","Plötzlich stehen Fremde vor der Tür","Die ersten 60 Minuten entscheiden","Jede Minute muss dokumentiert sein","Kinderschutz ist staatliche Pflicht"],
 [3,"Deeskalation und Affektregulierung","Alle schreien. Ich verstecke mich","Ich fühle mich bedroht","Ich muss ruhig bleiben","Jeder Schritt muss dokumentiert sein","Gewalt darf nicht sein"],
+[4, "§ 8a SGB VIII – Der Schutzauftrag bei Kindeswohlgefährdung", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[5, "Arbeit am Menschen", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[6, "Entwicklungspsychologie", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[7, "Bindung und Beziehung", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[8, "Trauma und Traumapädagogik", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[9, "Affektregulation und Deeskalation", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[10, "Kommunikation und das erweiterte 8-Ohren-Modell", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[11, "Eltern in Krisen", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[12, "Kinder in Krisen", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[13, "Scham, Angst und Ohnmacht", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[14, "Die 60-Minuten-Triage", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[15, "Risiko- und Sicherheitsindikatoren", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
 [16,"Der Retaliations-Checker","Warum kommen sie immer wieder?","Sie wollen uns fertig machen","Ich muss die Muster erkennen","Wir müssen uns gegen sachfremde Meldungen schützen","Das Jugendamt muss neutral bleiben"],
 [17,"Die 120-Tage-Latenz","Warum dauert alles so lange?","Wir warten auf Gerechtigkeit","Die Behörde ist langsam. Das kann ich nutzen","Latenz ist ein Problem","Justiz muss schnell sein"],
 [18,"Das 3-Tage-Klagedelta","Was geschieht in diesen Tagen?","Wir haben geklagt","Drei Tage können alles verändern","Wir müssen schnell reagieren","Recht muss schnell sein"],
@@ -1070,6 +1082,26 @@ const KAPITEL = [
 [21,"Formeller Leitfaden zur Akteneinsicht","Warum darf ich nicht wissen was über mich steht?","Wir haben ein Recht auf Einsicht","Ich muss die Akte prüfen","Akteneinsicht ist ein Grundrecht","Transparenz ist Grundlage des Rechtsstaats"],
 [22,"Durchsetzung von Auskunfts- und Einsichtsrechten","Ich will wissen was mit mir geschieht","Wir fordern unser Recht","Ich muss die Formalien kennen","Wir müssen die Akte herausgeben","Recht muss durchsetzbar sein"],
 [23,"Haftungsvermeidung (§ 839 BGB / Art. 34 GG)","Wer haftet wenn etwas schiefgeht?","Wir fordern Gerechtigkeit","Ich muss wissen wann ich hafte","Wir tragen die Verantwortung","Der Staat muss für seine Fehler einstehen"],
+[24, "Systemische Fallanalyse", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[25, "Ethik im Kinderschutz", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[26, "Professionelle Haltung", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[27, "Entscheidungsarchitektur", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[28, "Sprache im Kinderschutz", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[29, "Macht und Verantwortung", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[30, "Professionelle Kommunikation", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[31, "Beziehung als Schutzfaktor", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[32, "Systemische Intervention", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[33, "Professionelle Selbstregulation", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[34, "Risiko und Sicherheit", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[35, "Fachkraftethik", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[36, "Systemische Gesprächsführung", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[37, "Professionelle Entscheidungslogik", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[38, "Fachkraftschutz und Resilienz", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[39, "Systemische Teamarchitektur", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[40, "Professionelle Risikoanalyse", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[41, "Systemische Netzwerkarbeit", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[42, "Professionelle Fallsteuerung", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
+[43, "Systemische Fallanalyse II", "Schutz braucht Sicherheit", "Wir brauchen Beteiligung und Transparenz", "Ich muss ruhig, klar und dokumentiert handeln", "Verantwortung muss nachvollziehbar sein", "Kinderschutz braucht Würde, Sicherheit und Verhältnismäßigkeit"],
 [44,"Was bleibt","Was habe ich gelernt?","Was bedeutet das für uns?","Was tue ich jetzt?","Was ändern wir?","Was bleibt von diesem Werk?"]
 ];
 
